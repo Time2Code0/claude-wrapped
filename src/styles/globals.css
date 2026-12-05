@@ -1,6 +1,4 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "./animations.css";
 @import "./hitbox.css";
 
 @import "./wrapped.css";
