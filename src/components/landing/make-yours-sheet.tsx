@@ -9,7 +9,6 @@ import { cn } from "cn";
 import { CopyButton } from "@/components/copy-button";
 import { Byte } from "@/components/pixel/sprite";
 import { audio } from "@/lib/audio/engine";
-import { resolveWrappedInput } from "@/lib/wrapped/input";
 
 interface Finish {
   bumps: number;
@@ -260,6 +259,8 @@ function OpenStoryForm({ open }: { open: boolean }) {
       return;
     }
     setBusy(true);
+    // the schema and its validator load only when someone pastes a story
+    const { resolveWrappedInput } = await import("@/lib/wrapped/input");
     const result = await resolveWrappedInput(value);
     if (result.ok) {
       audio.sfx("reveal");
