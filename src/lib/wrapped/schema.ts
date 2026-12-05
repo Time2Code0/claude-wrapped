@@ -28,6 +28,10 @@ export const wrappedSchema = z.object({
     .object({ hours: count, prompts: count, start: z.string() })
     .nullable()
     .catch(null),
+  manners: z
+    .object({ interrupts: count, please: count, thanks: count })
+    .nullable()
+    .catch(null),
   models: z.array(named).max(10).catch([]),
   months: z.array(count).length(12).nullable().catch(null),
   parallel: z

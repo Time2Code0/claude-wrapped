@@ -1173,6 +1173,88 @@ function Parallel({ data }: { data: Wrapped }) {
   );
 }
 
+/* ---------- manners ---------- */
+
+/** One line on how often you were polite, by share of prompts. */
+function mannersVerdict(rate: number) {
+  if (rate >= 0.1) {
+    return "Raised right. Claude noticed.";
+  }
+  if (rate >= 0.02) {
+    return "Polite when it counts.";
+  }
+  return "Straight to business. No hard feelings.";
+}
+
+function Manners({ data }: { data: Wrapped }) {
+  const { manners } = data;
+  if (!manners) {
+    return null;
+  }
+  const rows = [
+    { count: manners.please, word: "please" },
+    { count: manners.thanks, word: "thank you" },
+  ];
+  const rate =
+    (manners.please + manners.thanks) / Math.max(1, data.totals.prompts);
+  return (
+    <>
+      <Label className="r">Your manners</Label>
+      <div className="mt-[5cqw] grid gap-[3cqw]">
+        {rows.map((row, i) => (
+          <div
+            className="r flex items-baseline justify-between gap-[3cqw] border-(--rule) border-b pb-[2.4cqw]"
+            key={row.word}
+            style={d(300 + i * 400)}
+          >
+            <span className="font-serif text-[11cqw] italic leading-none tracking-[-0.03em]">
+              &ldquo;{row.word}&rdquo;
+            </span>
+            <span className="font-mono text-[8cqw] tabular-nums">
+              <CountUp
+                delay={500 + i * 400}
+                format={fmtInt}
+                value={row.count}
+              />
+            </span>
+          </div>
+        ))}
+      </div>
+      <p
+        className="r mt-[4cqw] text-(--muted) text-[4.2cqw] leading-[1.45]"
+        style={d(1400)}
+      >
+        Counted once per prompt. {mannersVerdict(rate)}
+      </p>
+      <div className="flex-1" />
+      <div className="flex items-end gap-[4cqw]">
+        <div className="p w-[18cqw] shrink-0" style={d(2200)}>
+          <Byte
+            className="w-full"
+            mood={manners.interrupts ? "hurt" : "happy"}
+          />
+        </div>
+        <p
+          className="r pb-[1cqw] font-serif text-[6.4cqw] leading-[1.1]"
+          style={d(2400)}
+        >
+          {manners.interrupts ? (
+            <>
+              You stopped Claude mid-reply{" "}
+              <b className="font-medium font-mono text-clay">
+                {times(manners.interrupts)}
+              </b>{" "}
+              {manners.interrupts === 1 ? "time" : "times"}.
+            </>
+          ) : (
+            <>You never once cut Claude off.</>
+          )}
+        </p>
+      </div>
+    </>
+  );
+}
+
 /* ---------- 10. models & tools ---------- */
 
 const MCP_PREFIX = /^mcp:/;
@@ -1403,6 +1485,12 @@ function grew(data: Wrapped) {
   return growsByYear || growsByMonth;
 }
 
+/** Enough please, thanks or interruptions to be worth a card. */
+function hasManners(data: Wrapped) {
+  const m = data.manners;
+  return m !== null && (m.please + m.thanks >= 3 || m.interrupts >= 3);
+}
+
 export function buildCards(data: Wrapped): CardDef[] {
   const cards: CardDef[] = [];
   const t = data.totals;
@@ -1504,6 +1592,15 @@ export function buildCards(data: Wrapped): CardDef[] {
       id: "words",
       render: () => <Words data={data} />,
       theme: "paper",
+    });
+  }
+  if (hasManners(data)) {
+    cards.push({
+      cues: [[2200, "stomp"]],
+      duration: 8000,
+      id: "manners",
+      render: () => <Manners data={data} />,
+      theme: "coal",
     });
   }
   if (data.persona) {

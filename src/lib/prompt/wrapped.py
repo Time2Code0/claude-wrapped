@@ -29,6 +29,9 @@ PARALLEL_BUCKET = 10 * 60
 
 TEMP_PREFIXES = ("/tmp", "/private/tmp", "/var/folders", "/private/var/folders")
 NOISE_PREFIXES = ("<", "Caveat:", "[Request interrupted", "This session is being continued", "[Image")
+INTERRUPTED = "[Request interrupted"
+PLEASE = re.compile(r"\b(please|pls|plz)\b", re.I)
+THANKS = re.compile(r"\b(thanks|thank you|thank u|thx|cheers)\b", re.I)
 
 # USD per million tokens: (input, output). Cache writes bill at 1.25x input, cache reads at 0.1x input.
 # This is an estimate at public list prices; edit the table if prices change.
@@ -113,7 +116,7 @@ def project_for(cwd):
     return name
 
 
-def prompt_text(content):
+def message_text(content):
     if isinstance(content, str):
         text = content
     elif isinstance(content, list):
@@ -128,10 +131,7 @@ def prompt_text(content):
         text = " ".join(parts)
     else:
         return None
-    text = text.strip()
-    if not text or text.startswith(NOISE_PREFIXES):
-        return None
-    return text
+    return text.strip()
 
 
 def count_lines(value):
@@ -140,8 +140,8 @@ def count_lines(value):
 
 
 def read_logs(root, start, end):
-    """Collect events, prompts, usage and tool calls between two timestamps, deduplicated by id."""
-    events, prompts, usage, tools = {}, {}, {}, {}
+    """Collect events, prompts, interruptions, usage and tool calls between two timestamps, deduplicated by id."""
+    events, prompts, interrupts, usage, tools = {}, {}, {}, {}, {}
     for folder, _, names in os.walk(root):
         for name in names:
             if not name.endswith(".jsonl"):
@@ -175,9 +175,12 @@ def read_logs(root, start, end):
                     if kind == "user":
                         if row.get("isSidechain") or row.get("isMeta") or row.get("isCompactSummary"):
                             continue
-                        text = prompt_text(message.get("content"))
-                        if text:
-                            prompts[uid] = (ts, text[:400], len(text), session)
+                        text = message_text(message.get("content"))
+                        if text and text.startswith(INTERRUPTED):
+                            interrupts[uid] = ts
+                        elif text and not text.startswith(NOISE_PREFIXES):
+                            polite = (bool(PLEASE.search(text)), bool(THANKS.search(text)))
+                            prompts[uid] = (ts, text[:400], len(text), session, polite)
                         continue
                     model = message.get("model") or ""
                     mid = message.get("id")
@@ -210,7 +213,7 @@ def read_logs(root, start, end):
                         elif tool == "Write":
                             added, target = count_lines(args.get("content")), args.get("file_path")
                         tools[block.get("id") or uid + tool] = (tool, added, removed, target)
-    return events, prompts, usage, tools
+    return events, prompts, interrupts, usage, tools
 
 
 def spans(times, gap):
@@ -307,11 +310,11 @@ def main():
     start = dt.datetime(year, 1, 1).timestamp()
     end = dt.datetime(year + 1, 1, 1).timestamp()
     print("Reading Claude Code logs for %d ..." % year, file=sys.stderr)
-    events, prompts, usage, tools = read_logs(args.root, start, end)
+    events, prompts, interrupts, usage, tools = read_logs(args.root, start, end)
     if not prompts:
         sys.exit("No Claude Code prompts found for %d in %s" % (year, args.root))
 
-    prev_events, prev_prompts, prev_usage, _ = read_logs(args.root, dt.datetime(year - 1, 1, 1).timestamp(), start)
+    prev_events, prev_prompts, _, prev_usage, _ = read_logs(args.root, dt.datetime(year - 1, 1, 1).timestamp(), start)
 
     sessions_with_prompts = {p[3] for p in prompts.values()}
     events = [e for e in events.values() if e[1] in sessions_with_prompts]
@@ -480,6 +483,11 @@ def main():
         "tools": [{"name": n, "count": c} for n, c in tool_counts.most_common(8)],
         "words": words,
         "catchphrase": catchphrase,
+        "manners": {
+            "please": sum(1 for p in prompt_list if p[4][0]),
+            "thanks": sum(1 for p in prompt_list if p[4][1]),
+            "interrupts": len(interrupts),
+        },
         "persona": {"key": persona, "title": PERSONAS[persona][0], "line": PERSONAS[persona][1]},
         "prevYear": prev_year,
     }

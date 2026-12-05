@@ -46,6 +46,7 @@ export const DEMO_WRAPPED: Wrapped = {
     63.7, 66.2, 57.4, 41.8, 22.6, 19.7, 31.2, 36.4, 24.8, 9.6,
   ],
   longestSitting: { hours: 7.8, prompts: 94, start: "2026-09-17T09:12" },
+  manners: { interrupts: 412, please: 1873, thanks: 964 },
   models: [
     { count: 41_220, name: "Opus 5.5" },
     { count: 18_904, name: "Fable 5.2" },
