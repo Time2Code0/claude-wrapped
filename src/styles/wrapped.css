@@ -215,6 +215,26 @@
   animation-play-state: paused;
 }
 
+/* the card being left slides out the way the story is going, the next follows it in */
+@keyframes story-in {
+  from {
+    transform: translateX(calc(var(--dir, 1) * 6%));
+  }
+}
+@keyframes story-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--dir, 1) * -6%));
+  }
+}
+.story-in {
+  animation: story-in 0.6s var(--ease-out-expo);
+}
+.story-out {
+  pointer-events: none;
+  animation: story-out 0.15s ease-in forwards;
+}
+
 .story-progress[data-run] > i {
   animation: progress var(--dur) linear both;
   animation-play-state: var(--play, running);
@@ -236,6 +256,13 @@
   }
   .byte-walk .byte-walk-a {
     animation: none;
+  }
+  .story-in {
+    animation: none;
+  }
+  .story-out {
+    animation-name: fade;
+    animation-direction: reverse;
   }
 }
 

@@ -43,6 +43,8 @@ const THEMES: Record<Theme, React.CSSProperties> = {
 };
 
 const HOLD_MS = 220;
+/** how long the card being left takes to slide out, matching .story-out */
+const EXIT_MS = 150;
 
 interface StoryPlayerProps {
   data: Wrapped;
@@ -81,6 +83,9 @@ export function StoryPlayer({ data, mode = "own" }: StoryPlayerProps) {
   const cards = useMemo(() => buildCards(data), [data]);
   const [index, setIndex] = useState(0);
   const [visit, setVisit] = useState(0);
+  const [dir, setDir] = useState(1);
+  // the card on screen trails index by EXIT_MS while the one before it slides out
+  const [shown, setShown] = useState({ index: 0, visit: 0 });
   const [paused, setPaused] = useState(false);
   const [started, setStarted] = useState(false);
   const card = cards[index];
@@ -89,12 +94,13 @@ export function StoryPlayer({ data, mode = "own" }: StoryPlayerProps) {
   const go = useCallback(
     (target: number) => {
       const clamped = Math.max(0, Math.min(cards.length - 1, target));
+      setDir(clamped < index ? -1 : 1);
       setIndex(clamped);
       setVisit((v) => v + 1);
       setPaused(false);
       audio.sfx("tap");
     },
-    [cards.length]
+    [cards.length, index]
   );
 
   const begin = useCallback(() => {
@@ -118,14 +124,23 @@ export function StoryPlayer({ data, mode = "own" }: StoryPlayerProps) {
 
   useEffect(() => () => audio.stopMusic(), []);
 
+  const leaving = shown.visit !== visit;
+  useEffect(() => {
+    if (!leaving) {
+      return;
+    }
+    const timer = setTimeout(() => setShown({ index, visit }), EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [index, leaving, visit]);
+
   // sound cues for the current card
-  // biome-ignore lint/correctness/useExhaustiveDependencies: replay cues on every visit
   useEffect(() => {
     if (!(card.cues && started)) {
       return;
     }
+    const lead = visit > 0 ? EXIT_MS : 0;
     const timers = card.cues.map(([ms, name]) =>
-      setTimeout(() => audio.sfx(name), ms)
+      setTimeout(() => audio.sfx(name), ms + lead)
     );
     return () => {
       for (const t of timers) {
@@ -289,10 +304,14 @@ export function StoryPlayer({ data, mode = "own" }: StoryPlayerProps) {
 
         {/* content */}
         <div
-          className="absolute inset-x-0 top-[17cqw] bottom-[17cqw] flex flex-col px-[7cqw]"
-          key={`${card.id}-${visit}`}
+          className={cn(
+            "absolute inset-x-0 top-[17cqw] bottom-[17cqw] flex flex-col px-[7cqw]",
+            leaving ? "story-out" : shown.visit > 0 && "story-in"
+          )}
+          key={`${cards[shown.index].id}-${shown.visit}`}
+          style={{ "--dir": dir } as React.CSSProperties}
         >
-          {card.render({ replay })}
+          {cards[shown.index].render({ replay })}
         </div>
 
         {/* ground strip: Byte walks across as the story moves on */}
