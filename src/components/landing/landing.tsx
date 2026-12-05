@@ -335,22 +335,24 @@ export function Landing({ prompt, year }: { prompt: string; year: number }) {
       {/* HUD */}
       <header
         className={cn(
-          "absolute inset-x-0 top-0 z-20 flex items-center gap-4 px-[clamp(14px,3.4vw,44px)] pt-4 font-mono text-[11px] tracking-[0.08em] transition-colors duration-700",
+          "absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-[clamp(14px,3.4vw,44px)] pt-4 font-mono text-[11px] tracking-[0.08em] transition-colors duration-700 sm:gap-4",
           hudTone
         )}
+        inert={sheetOpen}
       >
         <span className="flex items-center gap-2 font-semibold uppercase tracking-[0.16em]">
           <span aria-hidden="true" className="text-clay text-sm">
             ✻
           </span>
-          Wrapped
+          {/* phones keep the spark alone, so the controls on the right fit */}
+          <span className="hidden sm:inline">Wrapped</span>
         </span>
         <span className="mx-auto flex items-center gap-2.5 uppercase tracking-[0.14em]">
           <span className="sr-only">Month: {MONTH_NAMES[month]}</span>
           <span aria-hidden="true" className="w-8 text-right">
             {MONTHS[month]}
           </span>
-          <span aria-hidden="true" className="flex gap-[3px]">
+          <span aria-hidden="true" className="hidden gap-[3px] sm:flex">
             {MONTHS.map((m, i) => (
               <b
                 className={cn(
@@ -388,7 +390,7 @@ export function Landing({ prompt, year }: { prompt: string; year: number }) {
             </span>
           </span>
           <button
-            className="cursor-pointer py-1.5 font-sans font-semibold text-[11px] tracking-[0.06em] shadow-[inset_0_-1px_0_currentColor] transition-colors hover:text-clay"
+            className="cursor-pointer whitespace-nowrap py-1.5 font-sans font-semibold text-[11px] tracking-[0.06em] shadow-[inset_0_-1px_0_currentColor] transition-colors hover:text-clay"
             onClick={openSheet}
             type="button"
           >
@@ -414,14 +416,15 @@ export function Landing({ prompt, year }: { prompt: string; year: number }) {
         </span>
       </header>
 
-      {/* title */}
+      {/* title: inert while hidden, so its buttons leave the tab order with it */}
       <section
         className={cn(
-          "absolute inset-x-0 top-[clamp(64px,13vh,140px)] z-20 flex flex-col items-center px-4 text-center transition-[opacity,transform] duration-500 ease-out-expo",
+          "absolute inset-x-0 top-[clamp(64px,13vh,140px)] z-20 flex flex-col items-center px-4 text-center transition-[opacity,translate] duration-500 ease-out-expo",
           state === "title" && !sheetOpen
             ? "opacity-100"
-            : "pointer-events-none -translate-y-3 opacity-0"
+            : "pointer-events-none -translate-y-3 opacity-0 motion-reduce:translate-y-0"
         )}
+        inert={!(state === "title" && !sheetOpen)}
       >
         <DotText
           className="w-[min(78vw,860px)] text-paper"
@@ -469,7 +472,7 @@ export function Landing({ prompt, year }: { prompt: string; year: number }) {
           "absolute top-[clamp(56px,10vh,96px)] left-1/2 z-20 w-[min(88vw,520px)] -translate-x-1/2 rounded-[3px] border border-ink/20 bg-paper px-5 pt-4 pb-4 text-ink shadow-[0_18px_28px_-18px_rgba(0,0,0,.55)] transition-[opacity,translate,rotate] duration-500 ease-out-expo",
           beat && state === "run"
             ? "-rotate-[1.2deg] opacity-100"
-            : "translate-y-2 -rotate-[1.2deg] opacity-0"
+            : "translate-y-2 -rotate-[1.2deg] opacity-0 motion-reduce:translate-y-0"
         )}
       >
         {beat && fact !== null ? (
@@ -496,11 +499,11 @@ export function Landing({ prompt, year }: { prompt: string; year: number }) {
       <div
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute inset-x-0 top-[12%] z-20 text-center font-serif text-[clamp(2.6rem,9vmin,6rem)] leading-none tracking-[-0.03em] transition-[opacity,transform] duration-700 ease-out-expo",
+          "pointer-events-none absolute inset-x-0 top-[12%] z-20 text-center font-serif text-[clamp(2.6rem,9vmin,6rem)] leading-none tracking-[-0.03em] transition-[opacity,translate] duration-700 ease-out-expo",
           light ? "text-ink" : "text-paper",
           state === "done" && !sheetOpen
             ? "opacity-100"
-            : "translate-y-3 opacity-0"
+            : "translate-y-3 opacity-0 motion-reduce:translate-y-0"
         )}
       >
         <DoneBanner over={lives === 0} />

@@ -43,20 +43,36 @@ export function MakeYoursSheet({
   onWalk,
 }: MakeYoursSheetProps) {
   const copyRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    if (open) {
-      const id = setTimeout(
-        () =>
-          copyRef.current
-            ?.querySelector("button")
-            ?.focus({ preventScroll: true }),
-        60
-      );
-      return () => clearTimeout(id);
+    if (!open) {
+      setExpanded(false);
+      return;
     }
-    setExpanded(false);
+    // remember what opened the sheet, so closing it hands focus back there
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const id = setTimeout(
+      () =>
+        copyRef.current
+          ?.querySelector("button")
+          ?.focus({ preventScroll: true }),
+      60
+    );
+    return () => {
+      clearTimeout(id);
+      const sheet = sheetRef.current;
+      const focusLost =
+        document.activeElement === document.body ||
+        sheet?.contains(document.activeElement) === true;
+      if (focusLost && opener?.isConnected && !opener.closest("[inert]")) {
+        opener.focus({ preventScroll: true });
+      }
+    };
   }, [open]);
 
   const won = finish?.outcome === "won";
@@ -78,8 +94,10 @@ export function MakeYoursSheet({
       aria-label="Make your own Claude Wrapped"
       aria-modal="true"
       className={cn(
-        "absolute inset-0 z-30 flex select-text items-start justify-center overflow-y-auto overscroll-contain bg-night/55 px-[clamp(14px,3.4vw,44px)] pt-[max(56px,7svh)] pb-7 backdrop-blur-[2px] transition-[opacity,visibility] duration-300",
-        open ? "visible opacity-100" : "invisible opacity-0"
+        "absolute inset-0 z-30 flex select-text items-start justify-center overflow-y-auto overscroll-contain bg-night/55 px-[clamp(14px,3.4vw,44px)] pt-[max(56px,7svh)] pb-7 backdrop-blur-[2px] transition-[opacity,visibility]",
+        open
+          ? "visible opacity-100 duration-300 ease-out"
+          : "invisible opacity-0 duration-150 ease-out"
       )}
       inert={!open}
       onClick={(event) => {
@@ -87,12 +105,15 @@ export function MakeYoursSheet({
           onClose();
         }
       }}
+      ref={sheetRef}
       role="dialog"
     >
       <div
         className={cn(
-          "relative w-full max-w-[660px] rounded-[4px] border border-ink/20 bg-paper p-[clamp(20px,3.6vw,40px)] text-ink shadow-[0_30px_50px_-30px_rgba(0,0,0,.6)] transition-transform duration-700 ease-out-expo",
-          open ? "-rotate-[0.4deg]" : "translate-y-4 -rotate-[0.4deg]"
+          "relative w-full max-w-[660px] -rotate-[0.4deg] rounded-[4px] border border-ink/20 bg-paper p-[clamp(20px,3.6vw,40px)] text-ink shadow-[0_30px_50px_-30px_rgba(0,0,0,.6)] transition-[translate] ease-out-expo [--focus-ring:var(--color-ink)]",
+          open
+            ? "duration-[420ms]"
+            : "translate-y-3 duration-150 motion-reduce:translate-y-0"
         )}
       >
         <button
@@ -158,7 +179,7 @@ export function MakeYoursSheet({
           <li>
             <Step n={1} title="Copy this prompt" />
             <div
-              className="mt-3 overflow-hidden rounded-xl bg-char text-paper"
+              className="mt-3 overflow-hidden rounded-xl bg-char text-paper [--focus-ring:var(--color-clay)]"
               ref={copyRef}
             >
               <div className="flex items-start gap-2">
@@ -262,6 +283,10 @@ function OpenStoryForm({ open }: { open: boolean }) {
     if (busy) {
       return;
     }
+    if (!value.trim()) {
+      setError("Paste the link or the JSON your agent replied with.");
+      return;
+    }
     setBusy(true);
     // the schema and its validator load only when someone pastes a story
     const { resolveWrappedInput } = await import("@/lib/wrapped/input");
@@ -287,7 +312,7 @@ function OpenStoryForm({ open }: { open: boolean }) {
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"
-          className="min-h-11 min-w-0 flex-[1_1_16rem] rounded-xl bg-char px-4 font-mono text-[12.5px] text-paper outline-none placeholder:text-paper/40 focus-visible:ring-2 focus-visible:ring-clay"
+          className="min-h-11 min-w-0 flex-[1_1_16rem] rounded-xl bg-char px-4 font-mono text-base text-paper outline-none placeholder:text-paper/55 focus-visible:ring-2 focus-visible:ring-clay sm:text-[12.5px]"
           id="wrapped-input"
           onChange={(event) => {
             setValue(event.target.value);
@@ -299,8 +324,8 @@ function OpenStoryForm({ open }: { open: boolean }) {
           value={value}
         />
         <button
-          className="btn-paper btn-ink flex-[0_0_auto] disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={!value.trim() || busy}
+          aria-busy={busy}
+          className="btn-paper btn-ink flex-[0_0_auto] aria-busy:cursor-progress"
           type="submit"
         >
           View my story <span aria-hidden="true">→</span>
@@ -308,7 +333,7 @@ function OpenStoryForm({ open }: { open: boolean }) {
       </div>
       {error ? (
         <p
-          className="mt-2 text-[14px] text-clay-deep"
+          className="mt-2 text-[14px] text-clay-ink"
           id="wrapped-error"
           role="alert"
         >
