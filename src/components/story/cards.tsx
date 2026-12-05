@@ -12,13 +12,11 @@ import {
   clockLabel,
   compact,
   dayLabel,
-  dayOfYear,
   hourLabel,
   hours,
   int,
   minuteOfDay,
   monthShort,
-  parseDay,
   peakName,
   plural,
   timeLabel,
@@ -26,7 +24,12 @@ import {
   usd,
   WEEKDAYS,
 } from "@/lib/wrapped/format";
-import { sumTokens } from "@/lib/wrapped/stats";
+import {
+  planValue,
+  projectName,
+  streakSpan,
+  sumTokens,
+} from "@/lib/wrapped/stats";
 
 import { CountUp, d, Label, Letters, SparkFlower } from "./primitives";
 
@@ -501,12 +504,11 @@ function verdict(ratio: number) {
 }
 
 function Value({ data }: { data: Wrapped }) {
-  const { cost } = data;
-  if (!cost) {
+  const value = planValue(data);
+  if (!value) {
     return null;
   }
-  const paid = cost.planUsdMonth * Math.max(1, cost.activeMonths);
-  const ratio = paid > 0 ? cost.apiUsd / paid : 0;
+  const { paid, ratio } = value;
   const tall = 54;
   const paidHeight = ratio > 0 ? Math.max(3, tall / Math.max(1, ratio)) : 0;
   const stack = (height: number, delay: number, color: string) => {
@@ -531,9 +533,9 @@ function Value({ data }: { data: Wrapped }) {
       </Label>
       <div
         className="mt-[3cqw] font-serif text-[clamp(10cqw,calc(140cqw/var(--len)),24cqw)] leading-[0.9] tracking-[-0.04em]"
-        style={{ "--len": usd(cost.apiUsd).length } as React.CSSProperties}
+        style={{ "--len": usd(value.worth).length } as React.CSSProperties}
       >
-        <CountUp delay={700} duration={1700} format={usd} value={cost.apiUsd} />
+        <CountUp delay={700} duration={1700} format={usd} value={value.worth} />
       </div>
       {paid > 0 ? (
         <>
@@ -585,8 +587,8 @@ function Value({ data }: { data: Wrapped }) {
         style={d(5000)}
       >
         Estimated at API list prices
-        {cost.planName
-          ? `, vs. ${usd(cost.planUsdMonth)}/mo ${cost.planName} × ${cost.activeMonths} months`
+        {value.planName
+          ? `, vs. ${usd(value.planUsdMonth)}/mo ${value.planName} × ${value.months} months`
           : ""}
         .
       </p>
@@ -605,22 +607,10 @@ function Heatmap({ data }: { data: Wrapped }) {
   const months = data.months ?? [];
   const loudest = months.length ? months.indexOf(Math.max(...months)) : -1;
   const { streak } = data;
-  let streakText = "";
-  if (streak?.end && streak.days > 0) {
-    const end = parseDay(streak.end);
-    if (end) {
-      const endIndex = Math.round(
-        (Date.UTC(end.y, end.m, end.d) - Date.UTC(year, 0, 1)) / 864e5
-      );
-      const start = dayOfYear(year, endIndex - streak.days + 1);
-      const alive =
-        data.generatedAt &&
-        Math.round(
-          (Date.parse(data.generatedAt) - Date.UTC(end.y, end.m, end.d)) / 864e5
-        ) <= 1;
-      streakText = `${dayLabel(start)} → ${dayLabel(streak.end)}${alive ? ", and still going. No pressure." : ". A proper run."}`;
-    }
-  }
+  const span = streakSpan(data);
+  const streakText = span
+    ? `${dayLabel(span.start)} → ${dayLabel(span.end)}${span.alive ? ", and still going. No pressure." : ". A proper run."}`
+    : "";
 
   const band = (from: number) => {
     const cells: React.ReactNode[] = [];
@@ -1066,7 +1056,7 @@ function Marathon({ data }: { data: Wrapped }) {
 function Projects({ data }: { data: Wrapped }) {
   const list = data.projects.map((p) => ({
     ...p,
-    name: p.name === "~" ? "Home folder" : p.name,
+    name: projectName(p.name),
   }));
   const [top] = list;
   const rest = list.slice(1, 6);
