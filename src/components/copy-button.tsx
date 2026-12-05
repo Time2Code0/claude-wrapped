@@ -85,55 +85,66 @@ export function CopyButton({
     }
   };
 
+  // only the visible label belongs in the button's name; the others wait hidden from assistive tech
   return (
-    <button
-      className={cn(
-        "relative cursor-pointer transition-[background,color,transform] active:scale-[.97]",
-        className
-      )}
-      data-state={phase}
-      onClick={onClick}
-      type="button"
-      {...props}
-    >
-      <span className="inline-grid place-items-center">
-        <span
-          className={cn(
-            "col-start-1 row-start-1 transition-[opacity,transform] duration-300",
-            phase === "idle" ? "opacity-100" : "-translate-y-1.5 opacity-0"
-          )}
-        >
-          {label}
+    <>
+      <button
+        className={cn(
+          "relative cursor-pointer transition-[background-color,color,scale] active:scale-[.97]",
+          className
+        )}
+        data-state={phase}
+        onClick={onClick}
+        type="button"
+        {...props}
+      >
+        <span className="inline-grid place-items-center">
+          <span
+            aria-hidden={phase !== "idle"}
+            className={cn(
+              "col-start-1 row-start-1 transition-[opacity,translate] duration-300",
+              phase === "idle"
+                ? "opacity-100"
+                : "-translate-y-1.5 opacity-0 motion-reduce:translate-y-0"
+            )}
+          >
+            {label}
+          </span>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "col-start-1 row-start-1 text-clay text-lg leading-none transition-opacity",
+              phase === "busy" ? "opacity-100" : "opacity-0"
+            )}
+          >
+            {GLYPHS[glyph]}
+          </span>
+          <span
+            aria-hidden={phase !== "done"}
+            className={cn(
+              "col-start-1 row-start-1 transition-[opacity,translate] duration-300",
+              phase === "done"
+                ? "opacity-100"
+                : "translate-y-1.5 opacity-0 motion-reduce:translate-y-0"
+            )}
+          >
+            {copiedLabel}
+          </span>
+          <span
+            aria-hidden={phase !== "error"}
+            className={cn(
+              "col-start-1 row-start-1 transition-opacity",
+              phase === "error" ? "opacity-100" : "opacity-0"
+            )}
+          >
+            Copy failed
+          </span>
         </span>
-        <span
-          aria-hidden="true"
-          className={cn(
-            "col-start-1 row-start-1 text-clay text-lg leading-none transition-opacity",
-            phase === "busy" ? "opacity-100" : "opacity-0"
-          )}
-        >
-          {GLYPHS[glyph]}
-        </span>
-        <span
-          className={cn(
-            "col-start-1 row-start-1 transition-[opacity,transform] duration-300",
-            phase === "done" ? "opacity-100" : "translate-y-1.5 opacity-0"
-          )}
-        >
-          {copiedLabel}
-        </span>
-        <span
-          className={cn(
-            "col-start-1 row-start-1 transition-opacity",
-            phase === "error" ? "opacity-100" : "opacity-0"
-          )}
-        >
-          Copy failed
-        </span>
-      </span>
-      <span aria-live="polite" className="sr-only">
+      </button>
+      <span aria-live="polite" className="sr-only" role="status">
         {phase === "done" ? "Copied to clipboard" : ""}
+        {phase === "error" ? "Copy failed. Try again." : ""}
       </span>
-    </button>
+    </>
   );
 }

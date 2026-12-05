@@ -15,7 +15,7 @@ export function SoundToggle({
   const on = useSoundEnabled();
   return (
     <button
-      aria-label={on ? "Turn sound off" : "Turn sound on"}
+      aria-label="Sound"
       aria-pressed={on}
       className={cn(
         "hitbox-2 grid size-8 cursor-pointer place-items-center rounded-full transition-colors hover:text-clay",
