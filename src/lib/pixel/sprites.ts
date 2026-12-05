@@ -147,6 +147,21 @@ export const HEART = {
   w: 7,
 };
 
+/** A mug with a curl of steam. "s" is the steam. 7 × 7. */
+export const CUP = {
+  h: 7,
+  rows: [
+    "..s.s..",
+    ".s.s...",
+    "######.",
+    "#####.#",
+    "#####.#",
+    "######.",
+    ".####..",
+  ],
+  w: 7,
+};
+
 /** You, a little pixel person. 9 × 15. "h" is hair, "e" an eye. */
 export const PERSON = {
   h: 15,

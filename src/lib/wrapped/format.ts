@@ -91,12 +91,21 @@ export function monthShort(m: number) {
 }
 
 export function timeLabel(iso: string | null | undefined) {
+  const minutes = minuteOfDay(iso);
+  return minutes === null ? "" : clockLabel(minutes);
+}
+
+/** "2026-09-17T09:12" → 552, the minutes since midnight. */
+export function minuteOfDay(iso: string | null | undefined) {
   const match = ISO_TIME.exec(iso ?? "");
-  if (!match) {
-    return "";
-  }
-  const h = Number(match[1]);
-  return `${h % 12 || 12}:${match[2]}${h < 12 ? "am" : "pm"}`;
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** 552 → "9:12am". Wraps past midnight. */
+export function clockLabel(minutes: number) {
+  const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60);
+  return `${h % 12 || 12}:${String(m % 60).padStart(2, "0")}${h < 12 ? "am" : "pm"}`;
 }
 
 /** Day index (0 = Jan 1) → ISO date. */

@@ -7,14 +7,16 @@ import { cn } from "cn";
 import { DotText } from "@/components/pixel/dot-text";
 import { Byte, PixelGrid } from "@/components/pixel/sprite";
 import { ExportStudio } from "@/components/studio/export-studio";
-import { HEART, PALETTE, PERSON } from "@/lib/pixel/sprites";
+import { CUP, HEART, PALETTE, PERSON } from "@/lib/pixel/sprites";
 import {
+  clockLabel,
   compact,
   dayLabel,
   dayOfYear,
   hourLabel,
   hours,
   int,
+  minuteOfDay,
   monthShort,
   parseDay,
   peakName,
@@ -923,6 +925,116 @@ function Clock({ data }: { data: Wrapped }) {
   );
 }
 
+/* ---------- marathon ---------- */
+
+const DAY_TICKS = ["12am", "6am", "12pm", "6pm", "12am"];
+
+function Marathon({ data }: { data: Wrapped }) {
+  const sitting = data.longestSitting;
+  if (!sitting) {
+    return null;
+  }
+  const clock = minuteOfDay(sitting.start);
+  const start = clock ?? 0;
+  const length = Math.min(1440, sitting.hours * 60);
+  const end = start + length;
+  // a sitting that runs past midnight carries on at the left of the day
+  const spans = [
+    [start, Math.min(end, 1440)],
+    ...(end > 1440 ? [[0, end - 1440]] : []),
+  ];
+  const cups = Math.max(1, Math.min(12, Math.round(sitting.hours)));
+  const pace = sitting.prompts > 1 ? length / sitting.prompts : 0;
+  return (
+    <>
+      <Label className="r">Your longest sitting</Label>
+      <div className="mt-[3cqw] flex items-end gap-[3cqw]">
+        <div
+          className="s font-serif text-[30cqw] leading-[0.85] tracking-[-0.05em]"
+          style={d(300)}
+        >
+          {hours(sitting.hours)}
+        </div>
+        <div className="pb-[1.5cqw] font-serif text-[7.2cqw] leading-[1.02]">
+          <Letters delay={800} text="hours" />
+          <br />
+          <Letters delay={1000} text="in one go" />
+        </div>
+      </div>
+      <p
+        className="r mt-[4cqw] text-(--muted) text-[4.1cqw] leading-[1.45]"
+        style={d(1500)}
+      >
+        {clock === null ? (
+          <>On {dayLabel(sitting.start)} you simply didn&rsquo;t get up.</>
+        ) : (
+          <>
+            On {dayLabel(sitting.start)} you sat down at{" "}
+            <b className="font-medium font-mono text-paper">
+              {clockLabel(start)}
+            </b>{" "}
+            and wrapped up around{" "}
+            <b className="font-medium font-mono text-paper">
+              {clockLabel(end)}
+            </b>
+            .
+          </>
+        )}{" "}
+        Nobody checked on you. Claude certainly didn&rsquo;t mind.
+      </p>
+      <div className="flex-1" />
+      <div className="flex flex-wrap items-end gap-[2.4cqw]">
+        {Array.from({ length: cups }, (_, i) => (
+          <PixelGrid
+            className="p w-[8cqw]"
+            colors={{ "#": PALETTE.paper, s: "var(--muted)" }}
+            // biome-ignore lint/suspicious/noArrayIndexKey: identical cups in a static row.
+            key={i}
+            rows={CUP.rows}
+            style={d(2000 + i * 120)}
+          />
+        ))}
+      </div>
+      <p
+        className="f mt-[2cqw] font-mono text-(--muted) text-[2.7cqw]"
+        style={d(2000 + cups * 120)}
+      >
+        One cup per hour, roughly
+      </p>
+      <div className={cn("mt-[5cqw]", clock === null && "hidden")}>
+        <div className="relative h-[2.6cqw] overflow-hidden rounded-full bg-paper/10">
+          {spans.map(([from, to], i) => (
+            <i
+              className="gx absolute inset-y-0 block rounded-full bg-clay"
+              key={from}
+              style={{
+                ...d(2400 + i * 500),
+                left: `${(from / 1440) * 100}%`,
+                width: `${Math.max(1, ((to - from) / 1440) * 100)}%`,
+              }}
+            />
+          ))}
+        </div>
+        <div className="mt-[1.4cqw] flex justify-between font-mono text-(--muted) text-[2.4cqw]">
+          {DAY_TICKS.map((tick, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: midnight appears at both ends of the day.
+            <span key={i}>{tick}</span>
+          ))}
+        </div>
+      </div>
+      {sitting.prompts ? (
+        <p
+          className="f mt-[3cqw] font-mono text-(--muted) text-[2.8cqw] uppercase tracking-[0.1em]"
+          style={d(3200)}
+        >
+          {plural(sitting.prompts, "prompt")}
+          {pace >= 1 ? ` · one every ${Math.round(pace)} minutes` : ""}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /* ---------- 8. projects ---------- */
 
 function Projects({ data }: { data: Wrapped }) {
@@ -1271,6 +1383,23 @@ function Persona({ data }: { data: Wrapped }) {
 
 /* ---------- assembly ---------- */
 
+/** Worth a growth card: well up on last year, or a busiest month well above the first. */
+function grew(data: Wrapped) {
+  const months = data.months ?? [];
+  const firstMonth = months.findIndex((m) => m > 0);
+  const peakMonth = months.indexOf(Math.max(...months));
+  const growsByMonth =
+    firstMonth >= 0 &&
+    peakMonth > firstMonth &&
+    months[peakMonth] / months[firstMonth] >= 1.3;
+  const prev = data.prevYear;
+  const growsByYear =
+    prev !== null &&
+    prev.hoursTogether > 0 &&
+    data.totals.hoursTogether > prev.hoursTogether * 1.2;
+  return growsByYear || growsByMonth;
+}
+
 export function buildCards(data: Wrapped): CardDef[] {
   const cards: CardDef[] = [];
   const t = data.totals;
@@ -1289,18 +1418,7 @@ export function buildCards(data: Wrapped): CardDef[] {
       theme: "coal",
     });
   }
-  const months = data.months ?? [];
-  const firstMonth = months.findIndex((m) => m > 0);
-  const peakMonth = months.indexOf(Math.max(...months));
-  const growsByMonth =
-    firstMonth >= 0 &&
-    peakMonth > firstMonth &&
-    months[peakMonth] / months[firstMonth] >= 1.3;
-  const growsByYear =
-    data.prevYear &&
-    data.prevYear.hoursTogether > 0 &&
-    t.hoursTogether > data.prevYear.hoursTogether * 1.2;
-  if (growsByYear || growsByMonth) {
+  if (grew(data)) {
     cards.push({
       cues: [[200, "stomp"]],
       duration: 7500,
@@ -1341,6 +1459,15 @@ export function buildCards(data: Wrapped): CardDef[] {
       id: "clock",
       render: () => <Clock data={data} />,
       theme: "coal",
+    });
+  }
+  if ((data.longestSitting?.hours ?? 0) >= 1) {
+    cards.push({
+      cues: [[300, "stomp"]],
+      duration: 8500,
+      id: "marathon",
+      render: () => <Marathon data={data} />,
+      theme: "ink",
     });
   }
   if (data.projects.length) {
