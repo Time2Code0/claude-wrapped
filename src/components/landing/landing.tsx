@@ -57,6 +57,7 @@ function ignoreKey(event: KeyboardEvent) {
 export function Landing({ prompt, year }: { prompt: string; year: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const runnerRef = useRef<Runner | null>(null);
+  const finishTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [state, setState] = useState<GameState>("title");
   const [month, setMonth] = useState(0);
   const [score, setScore] = useState(0);
@@ -80,44 +81,48 @@ export function Landing({ prompt, year }: { prompt: string; year: number }) {
     }
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setCoarse(window.matchMedia("(pointer: coarse)").matches);
-    let finishTimer: ReturnType<typeof setTimeout> | undefined;
-    const runner = new Runner(
-      canvas,
-      {
-        onFinish: ({ outcome, ...stats }) => {
-          setFact(null);
-          const over = outcome === "over";
-          if (over) {
-            audio.stopMusic();
-          }
-          finishTimer = setTimeout(
-            () => setSheet({ ...stats, outcome: over ? "over" : "won" }),
-            over ? 1600 : 2400
-          );
+    // Next keeps this page alive while another route is shown and re-runs this
+    // effect on the way back, so an existing walk carries on where it was.
+    const runner =
+      runnerRef.current ??
+      new Runner(
+        canvas,
+        {
+          onFinish: ({ outcome, ...stats }) => {
+            setFact(null);
+            const over = outcome === "over";
+            if (over) {
+              audio.stopMusic();
+            }
+            finishTimer.current = setTimeout(
+              () => setSheet({ ...stats, outcome: over ? "over" : "won" }),
+              over ? 1600 : 2400
+            );
+          },
+          onLight: setLight,
+          onLives: setLives,
+          onMonth: (m, lap) => {
+            setMonth(m);
+            // the timeline cards belong to the year itself, not the laps after it
+            setFact(lap === 0 ? m : null);
+          },
+          onScore: (next, delta) => {
+            setScore(next);
+            if (delta < 0) {
+              setHit((h) => h + 1);
+            }
+          },
+          onState: setState,
         },
-        onLight: setLight,
-        onLives: setLives,
-        onMonth: (m, lap) => {
-          setMonth(m);
-          // the timeline cards belong to the year itself, not the laps after it
-          setFact(lap === 0 ? m : null);
-        },
-        onScore: (next, delta) => {
-          setScore(next);
-          if (delta < 0) {
-            setHit((h) => h + 1);
-          }
-        },
-        onState: setState,
-      },
-      { still }
-    );
+        { still }
+      );
     runnerRef.current = runner;
+    runner.measure();
     runner.start();
     const onResize = () => runner.measure();
     window.addEventListener("resize", onResize);
     return () => {
-      clearTimeout(finishTimer);
+      clearTimeout(finishTimer.current);
       window.removeEventListener("resize", onResize);
       runner.stop();
       audio.stopMusic();
