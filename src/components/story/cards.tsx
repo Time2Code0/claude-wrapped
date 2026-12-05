@@ -1234,6 +1234,9 @@ function Toolbox({ data }: { data: Wrapped }) {
           </span>
           <span className="text-(--muted) text-[2.8cqw] uppercase tracking-[0.1em]">
             lines
+            {t.filesTouched > 0 ? (
+              <span className="block">in {compact(t.filesTouched)} files</span>
+            ) : null}
           </span>
         </div>
       ) : null}
