@@ -6,6 +6,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
 import { cn } from "cn";
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type Variants,
+} from "motion/react";
 
 import { CopyButton } from "@/components/copy-button";
 import { WalkingByte } from "@/components/pixel/sprite";
@@ -43,8 +49,18 @@ const THEMES: Record<Theme, React.CSSProperties> = {
 };
 
 const HOLD_MS = 220;
-/** how long the card being left takes to slide out, matching .story-out */
 const EXIT_MS = 150;
+
+/** The card being left slides out the way the story is going before the next one follows it in; what is on each card enters through its own CSS. */
+const SLIDE: Variants = {
+  enter: (dir: number) => ({ x: `${dir * 6}%` }),
+  exit: (dir: number) => ({
+    opacity: 0,
+    transition: { duration: EXIT_MS / 1000, ease: "easeIn" },
+    x: `${dir * -6}%`,
+  }),
+  shown: { transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] }, x: 0 },
+};
 
 interface StoryPlayerProps {
   data: Wrapped;
@@ -84,8 +100,7 @@ export function StoryPlayer({ data, mode = "own" }: StoryPlayerProps) {
   const [index, setIndex] = useState(0);
   const [visit, setVisit] = useState(0);
   const [dir, setDir] = useState(1);
-  // the card on screen trails index by EXIT_MS while the one before it slides out
-  const [shown, setShown] = useState({ index: 0, visit: 0 });
+  const still = useReducedMotion();
   const [paused, setPaused] = useState(false);
   const [started, setStarted] = useState(false);
   const card = cards[index];
@@ -123,15 +138,6 @@ export function StoryPlayer({ data, mode = "own" }: StoryPlayerProps) {
   }, [begin, go, index]);
 
   useEffect(() => () => audio.stopMusic(), []);
-
-  const leaving = shown.visit !== visit;
-  useEffect(() => {
-    if (!leaving) {
-      return;
-    }
-    const timer = setTimeout(() => setShown({ index, visit }), EXIT_MS);
-    return () => clearTimeout(timer);
-  }, [index, leaving, visit]);
 
   // sound cues for the current card
   useEffect(() => {
@@ -333,16 +339,19 @@ export function StoryPlayer({ data, mode = "own" }: StoryPlayerProps) {
         </div>
 
         {/* content */}
-        <div
-          className={cn(
-            "absolute inset-x-0 top-[17cqw] bottom-[17cqw] flex flex-col px-[7cqw]",
-            leaving ? "story-out" : shown.visit > 0 && "story-in"
-          )}
-          key={`${cards[shown.index].id}-${shown.visit}`}
-          style={{ "--dir": dir } as React.CSSProperties}
-        >
-          {cards[shown.index].render({ replay })}
-        </div>
+        <AnimatePresence custom={still ? 0 : dir} initial={false} mode="wait">
+          <motion.div
+            animate="shown"
+            className="absolute inset-x-0 top-[17cqw] bottom-[17cqw] flex flex-col px-[7cqw]"
+            custom={still ? 0 : dir}
+            exit="exit"
+            initial="enter"
+            key={`${card.id}-${visit}`}
+            variants={SLIDE}
+          >
+            {card.render({ replay })}
+          </motion.div>
+        </AnimatePresence>
 
         {/* ground strip: Byte walks across as the story moves on */}
         <div
