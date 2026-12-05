@@ -649,12 +649,38 @@ function Heatmap({ data }: { data: Wrapped }) {
         );
       }
     }
+    const columns = { gridTemplateColumns: `repeat(${half}, 1fr)` };
     return (
-      <div
-        className="grid grid-flow-col grid-rows-7 gap-[0.55cqw]"
-        style={{ gridTemplateColumns: `repeat(${half}, 1fr)` }}
-      >
-        {cells}
+      <div>
+        <div
+          className="f mb-[0.8cqw] grid font-mono text-(--muted) text-[2.2cqw]"
+          style={{ ...columns, ...d(200) }}
+        >
+          {Array.from({ length: 12 }, (_, m) => {
+            const week = Math.floor(
+              (Math.round(
+                (Date.UTC(year, m, 1) - Date.UTC(year, 0, 1)) / 864e5
+              ) +
+                offset) /
+                7
+            );
+            return week >= from && week < from + half ? (
+              <span
+                className="whitespace-nowrap"
+                key={monthShort(m)}
+                style={{ gridColumnStart: week - from + 1, gridRowStart: 1 }}
+              >
+                {monthShort(m)}
+              </span>
+            ) : null;
+          })}
+        </div>
+        <div
+          className="grid grid-flow-col grid-rows-7 gap-[0.55cqw]"
+          style={columns}
+        >
+          {cells}
+        </div>
       </div>
     );
   };
