@@ -299,7 +299,8 @@ def language(prompt_list, project_names):
         for text in clean:
             for word in set(re.findall(r"(?<![a-z])[a-z]{3,}(?![a-z])", text)):
                 seen_in[word] += 1
-        for word, n in seen_in.most_common(500):
+        # ties break alphabetically so the same logs always give the same link
+        for word, n in sorted(seen_in.items(), key=lambda kv: (-kv[1], kv[0]))[:500]:
             if n < 5 or known(word, english) or word in STOP or word in TECH or word.rstrip("s") in TECH or word in project_names:
                 continue
             words.append({"word": word, "count": n})
@@ -321,7 +322,7 @@ def language(prompt_list, project_names):
                     found.add(gram)
         grams.update(found)
     catchphrase = None
-    ranked = sorted(grams.items(), key=lambda kv: -(kv[1] * (1 + 0.3 * (len(kv[0]) - 2))))
+    ranked = sorted(grams.items(), key=lambda kv: (-(kv[1] * (1 + 0.3 * (len(kv[0]) - 2))), kv[0]))
     if ranked and ranked[0][1] >= 5:
         catchphrase = {"phrase": " ".join(ranked[0][0]), "count": ranked[0][1]}
     return words, catchphrase
