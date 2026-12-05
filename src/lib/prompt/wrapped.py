@@ -32,6 +32,16 @@ NOISE_PREFIXES = ("<", "Caveat:", "[Request interrupted", "This session is being
 INTERRUPTED = "[Request interrupted"
 PLEASE = re.compile(r"\b(please|pls|plz)\b", re.I)
 THANKS = re.compile(r"\b(thanks|thank you|thank u|thx|cheers)\b", re.I)
+COMMAND = re.compile(r"<command-name>/?([^<\s]{1,80})</command-name>")
+# slash commands that change settings or the session rather than run a skill
+BUILTIN_COMMANDS = {
+    "add-dir", "agents", "bashes", "bug", "clear", "color", "compact", "config", "context", "copy", "cost",
+    "doctor", "effort", "exit", "export", "extra-usage", "fast", "feedback", "files", "help", "hooks", "ide",
+    "install-github-app", "keybindings", "login", "logout", "mcp", "memory", "migrate-installer", "model",
+    "output-style", "permissions", "plan", "plugin", "plugins", "privacy-settings", "quit", "release-notes",
+    "rename", "resume", "rewind", "sandbox", "stats", "status", "statusline", "tasks", "terminal-setup",
+    "theme", "todos", "upgrade", "usage", "vim",
+}
 
 # USD per million tokens: (input, output). Cache writes bill at 1.25x input, cache reads at 0.1x input.
 # This is an estimate at public list prices; edit the table if prices change.
@@ -134,14 +144,22 @@ def message_text(content):
     return text.strip()
 
 
+def skill_name(name):
+    """A skill or command name without its plugin prefix, or None for built-in commands."""
+    name = (name or "").strip().lstrip("/").split(":")[-1]
+    if not name or name in BUILTIN_COMMANDS:
+        return None
+    return name[:60]
+
+
 def count_lines(value):
     value = value or ""
     return value.count("\n") + 1 if value else 0
 
 
 def read_logs(root, start, end):
-    """Collect events, prompts, interruptions, usage and tool calls between two timestamps, deduplicated by id."""
-    events, prompts, interrupts, usage, tools = {}, {}, {}, {}, {}
+    """Collect events, prompts, interruptions, skill runs, usage and tool calls between two timestamps, deduplicated by id."""
+    events, prompts, interrupts, skills, usage, tools = {}, {}, {}, {}, {}, {}
     for folder, _, names in os.walk(root):
         for name in names:
             if not name.endswith(".jsonl"):
@@ -176,7 +194,10 @@ def read_logs(root, start, end):
                         if row.get("isSidechain") or row.get("isMeta") or row.get("isCompactSummary"):
                             continue
                         text = message_text(message.get("content"))
-                        if text and text.startswith(INTERRUPTED):
+                        command = COMMAND.search(text) if text and text.startswith("<") else None
+                        if command and skill_name(command.group(1)):
+                            skills[uid] = skill_name(command.group(1))
+                        elif text and text.startswith(INTERRUPTED):
                             interrupts[uid] = ts
                         elif text and not text.startswith(NOISE_PREFIXES):
                             polite = (bool(PLEASE.search(text)), bool(THANKS.search(text)))
@@ -200,6 +221,8 @@ def read_logs(root, start, end):
                         if tool.startswith("mcp__"):
                             tool = "mcp:" + (tool.split("__") + ["?"])[1]
                         args = block.get("input") or {}
+                        if tool == "Skill" and skill_name(args.get("skill")):
+                            skills[block.get("id") or uid] = skill_name(args.get("skill"))
                         added = removed = 0
                         target = None
                         if tool == "Edit":
@@ -213,7 +236,7 @@ def read_logs(root, start, end):
                         elif tool == "Write":
                             added, target = count_lines(args.get("content")), args.get("file_path")
                         tools[block.get("id") or uid + tool] = (tool, added, removed, target)
-    return events, prompts, interrupts, usage, tools
+    return events, prompts, interrupts, skills, usage, tools
 
 
 def spans(times, gap):
@@ -310,11 +333,11 @@ def main():
     start = dt.datetime(year, 1, 1).timestamp()
     end = dt.datetime(year + 1, 1, 1).timestamp()
     print("Reading Claude Code logs for %d ..." % year, file=sys.stderr)
-    events, prompts, interrupts, usage, tools = read_logs(args.root, start, end)
+    events, prompts, interrupts, skills, usage, tools = read_logs(args.root, start, end)
     if not prompts:
         sys.exit("No Claude Code prompts found for %d in %s" % (year, args.root))
 
-    prev_events, prev_prompts, _, prev_usage, _ = read_logs(args.root, dt.datetime(year - 1, 1, 1).timestamp(), start)
+    prev_events, prev_prompts, _, _, prev_usage, _ = read_logs(args.root, dt.datetime(year - 1, 1, 1).timestamp(), start)
 
     sessions_with_prompts = {p[3] for p in prompts.values()}
     events = [e for e in events.values() if e[1] in sessions_with_prompts]
@@ -457,6 +480,8 @@ def main():
             "linesRemoved": sum(t[2] for t in tools.values()),
             "filesTouched": len({t[3] for t in tools.values() if t[3]}),
             "subagents": subagents,
+            "skillRuns": len(skills),
+            "skillsUsed": len(set(skills.values())),
             "avgPromptChars": round(avg_chars),
         },
         "tokens": {"input": tokens[0], "output": tokens[1], "cacheWrite": tokens[2], "cacheRead": tokens[3]},
@@ -481,6 +506,7 @@ def main():
         ],
         "models": [{"name": n, "count": c} for n, c in model_counts.most_common(5)],
         "tools": [{"name": n, "count": c} for n, c in tool_counts.most_common(8)],
+        "skills": [{"name": n, "count": c} for n, c in collections.Counter(skills.values()).most_common(6)],
         "words": words,
         "catchphrase": catchphrase,
         "manners": {

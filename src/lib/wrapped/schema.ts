@@ -69,6 +69,7 @@ export const wrappedSchema = z.object({
     .object({ first: z.string(), last: z.string() })
     .nullable()
     .catch(null),
+  skills: z.array(named).max(12).catch([]),
   source: z.string().catch("claude-code"),
   streak: z
     .object({ days: count, end: z.string().nullable().catch(null) })
@@ -96,6 +97,8 @@ export const wrappedSchema = z.object({
     prompts: count,
     replies: count,
     sessions: count,
+    skillRuns: count,
+    skillsUsed: count,
     subagents: count,
     toolCalls: count,
   }),

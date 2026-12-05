@@ -75,6 +75,14 @@ export const DEMO_WRAPPED: Wrapped = {
     { hours: 12.2, name: "advent-2026", sessions: 25 },
   ],
   range: { first: "2026-01-06", last: "2026-12-03" },
+  skills: [
+    { count: 214, name: "code-review" },
+    { count: 167, name: "tdd" },
+    { count: 92, name: "frontend-design" },
+    { count: 71, name: "pr" },
+    { count: 38, name: "security-review" },
+    { count: 12, name: "init" },
+  ],
   source: "claude-code",
   streak: { days: 47, end: "2026-10-21" },
   tokens: {
@@ -103,6 +111,8 @@ export const DEMO_WRAPPED: Wrapped = {
     prompts: 14_862,
     replies: 68_582,
     sessions: 1137,
+    skillRuns: 641,
+    skillsUsed: 19,
     subagents: 3870,
     toolCalls: 131_420,
   },

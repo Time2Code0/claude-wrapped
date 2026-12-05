@@ -1371,6 +1371,71 @@ function Toolbox({ data }: { data: Wrapped }) {
   );
 }
 
+/* ---------- skills ---------- */
+
+function Skills({ data }: { data: Wrapped }) {
+  const [top, ...rest] = data.skills;
+  if (!top) {
+    return null;
+  }
+  const runs = Math.max(data.totals.skillRuns, top.count);
+  const name = `/${top.name}`;
+  return (
+    <>
+      <Label className="r">Your go-to skill</Label>
+      <div
+        className="mt-[3cqw] break-all font-mono text-[clamp(8cqw,calc(150cqw/var(--len)),15cqw)] leading-[1] tracking-[-0.04em]"
+        style={{ "--len": name.length } as React.CSSProperties}
+      >
+        <Letters delay={300} step={55} text={name} />
+      </div>
+      <p className="r mt-[3cqw] text-(--muted) text-[4.2cqw]" style={d(1100)}>
+        You ran it{" "}
+        <b className="font-medium font-mono text-ink">{int(top.count)}</b>{" "}
+        {top.count === 1 ? "time" : "times"}
+        {runs > top.count
+          ? `, ${Math.round((top.count / runs) * 100)}% of all your skill runs.`
+          : "."}
+      </p>
+      <div className="flex-1" />
+      {rest.length ? (
+        <>
+          <Label className="r" style={d(1500)}>
+            Also on repeat
+          </Label>
+          <div className="mt-[2.4cqw] grid gap-[1.8cqw]">
+            {rest.slice(0, 5).map((skill, i) => (
+              <div
+                className="r flex items-center gap-[2.5cqw] font-mono text-[3.3cqw]"
+                key={skill.name}
+                style={d(1700 + i * 110)}
+              >
+                <span className="w-[34cqw] truncate">/{skill.name}</span>
+                <i
+                  className="gx block h-[2.6cqw] rounded-[0.5cqw] bg-ink/35"
+                  style={{
+                    ...d(1800 + i * 110),
+                    width: `${Math.max(1, (skill.count / top.count) * 40)}%`,
+                  }}
+                />
+                <span className="text-(--muted)">{compact(skill.count)}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
+      {data.totals.skillsUsed > 1 ? (
+        <p
+          className="f mt-[4cqw] font-mono text-(--muted) text-[2.8cqw] uppercase tracking-[0.1em]"
+          style={d(2600)}
+        >
+          {plural(data.totals.skillsUsed, "skill")} · {plural(runs, "run")}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /* ---------- 11. words ---------- */
 
 function Words({ data }: { data: Wrapped }) {
@@ -1610,6 +1675,15 @@ export function buildCards(data: Wrapped): CardDef[] {
       id: "toolbox",
       render: () => <Toolbox data={data} />,
       theme: "ink",
+    });
+  }
+  if ((data.skills[0]?.count ?? 0) >= 3) {
+    cards.push({
+      cues: [[300, "stomp"]],
+      duration: 8000,
+      id: "skills",
+      render: () => <Skills data={data} />,
+      theme: "clay",
     });
   }
   if (data.catchphrase || data.words.length || t.avgPromptChars > 0) {
