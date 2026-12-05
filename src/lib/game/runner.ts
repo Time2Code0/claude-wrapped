@@ -7,6 +7,8 @@ import {
   drawByte,
   drawGrid,
   type EyeMood,
+  eachPixel,
+  FLY,
   PALETTE,
   SPARK,
 } from "@/lib/pixel/sprites";
@@ -57,6 +59,13 @@ interface Bug {
   phase: number;
   x: number;
 }
+interface Fly {
+  alive: boolean;
+  /** Height of its belly above the path, in canvas pixels, before it bobs. */
+  lift: number;
+  phase: number;
+  x: number;
+}
 interface Pickup {
   lift: number;
   x: number;
@@ -88,6 +97,8 @@ const STOMP_BOUNCE = 640;
 const BUMP_PENALTY = 50;
 /** Bumps the endless walk takes before it ends. */
 export const MAX_LIVES = 3;
+/** How fast flying bugs close in on their own, on top of the walk. Ground bugs crawl at 40. */
+const FLY_SPEED = 70;
 /** Grace period after unpausing, so a bug right ahead can't land a hit before you react. */
 const UNPAUSE_GRACE = 0.6;
 
@@ -120,7 +131,8 @@ function outline(rows: readonly string[]) {
  * "Walk through 2026": a small endless-runner style walk across the year.
  * Jump over bugs (or land on them), collect sparks, and watch the seasons change.
  * During the year nothing can end the walk early; bumping into a bug only makes you stumble.
- * The endless walk after it has lives: the third bump ends it.
+ * The endless walk after it has lives, the third bump ends it, and bugs start to fly:
+ * low ones to jump over, high ones to stay under.
  */
 export class Runner {
   // biome-ignore lint/correctness/noUnusedPrivateClassMembers: read through `const { ctx } = this` in the draw methods.
@@ -159,6 +171,7 @@ export class Runner {
   private outcome: FinishOutcome = "won";
 
   private bugs: Bug[] = [];
+  private flies: Fly[] = [];
   private pickups: Pickup[] = [];
   private particles: Particle[] = [];
   private popups: Popup[] = [];
@@ -251,6 +264,7 @@ export class Runner {
     this.stumble = 0;
     this.invulnerable = 0;
     this.bugs = [];
+    this.flies = [];
     this.pickups = [];
     this.particles = [];
     this.popups = [];
@@ -350,6 +364,7 @@ export class Runner {
     this.dist = 0;
     this.month = -1;
     this.bugs = [];
+    this.flies = [];
     this.pickups = [];
   }
 
@@ -548,7 +563,23 @@ export class Runner {
       });
     }
     const gap = base * (1.25 + Math.random() * (1.5 - progress * 0.5));
-    if (Math.random() < 0.6) {
+    // every lap of the endless walk sends a few more flying bugs, half of them
+    // low enough to jump over and half high enough to walk under
+    const lap = Math.floor(this.nextSpawn / this.total);
+    const flying =
+      this.endless &&
+      lap > 0 &&
+      Math.random() < Math.min(0.5, 0.15 + lap * 0.1);
+    if (flying) {
+      const high = Math.random() < 0.5;
+      this.flies.push({
+        alive: true,
+        lift: (high ? 15 + Math.random() * 5 : 3 + Math.random() * 2) * this.px,
+        phase: Math.random() * 10,
+        // between two ground bugs, so jumping one never means flying into it
+        x: this.nextSpawn + gap * 0.8,
+      });
+    } else if (Math.random() < 0.6) {
       const n = 3 + Math.floor(Math.random() * 3);
       const height = (40 + Math.random() * 90) * this.scale;
       const arc = Math.random() < 0.5;
@@ -565,13 +596,28 @@ export class Runner {
   }
 
   private collide(dt: number) {
-    const { px } = this;
-    const left = this.dist + 2 * px;
-    const right = this.dist + (BYTE_W - 2) * px;
-    const bottom = this.lift;
-    const top = this.lift + 10 * px;
-    const bugH = BUG.h * px;
+    if (this.collideBugs(dt) || this.collideFlies(dt)) {
+      return;
+    }
+    this.collectPickups();
+  }
 
+  /** Byte's hitbox in world coordinates: x along the walk, heights above the path. */
+  private hitbox() {
+    const { px } = this;
+    return {
+      bottom: this.lift,
+      left: this.dist + 2 * px,
+      right: this.dist + (BYTE_W - 2) * px,
+      top: this.lift + 10 * px,
+    };
+  }
+
+  /** Returns true when a bump ended the walk. */
+  private collideBugs(dt: number) {
+    const { px } = this;
+    const { bottom, left, right } = this.hitbox();
+    const bugH = BUG.h * px;
     for (let i = this.bugs.length - 1; i >= 0; i--) {
       const bug = this.bugs[i];
       bug.phase += dt;
@@ -591,25 +637,58 @@ export class Runner {
       }
       if (this.vy < 0 && bottom > bugH * 0.35) {
         bug.alive = false;
-        this.vy = STOMP_BOUNCE * this.scale;
-        this.jumps = 1;
-        this.combo++;
-        this.stomps++;
-        const points = 25 * Math.min(4, this.combo);
-        this.addScore(points, bx + (BUG.w * px) / 2, this.groundY - bugH - 10);
-        audio.sfx("stomp");
-        this.burst(
-          bx + (BUG.w * px) / 2,
-          this.groundY - bugH / 2,
-          10,
-          [PALETTE.bug, PALETTE.paper],
-          220
-        );
+        this.squash(bx + (BUG.w * px) / 2, bugH / 2, bugH, 25);
       } else if (this.invulnerable <= 0 && this.bump()) {
-        return;
+        return true;
       }
     }
+    return false;
+  }
 
+  /** Returns true when a bump ended the walk. */
+  private collideFlies(dt: number) {
+    const { px } = this;
+    const { bottom, left, right, top } = this.hitbox();
+    for (let i = this.flies.length - 1; i >= 0; i--) {
+      const fly = this.flies[i];
+      fly.phase += dt;
+      fly.x -= FLY_SPEED * this.scale * dt;
+      const fx = fly.x - this.dist + this.charX;
+      if (fx < -80) {
+        this.flies.splice(i, 1);
+        continue;
+      }
+      if (!fly.alive) {
+        continue;
+      }
+      const flyBottom = this.flyLift(fly);
+      const flyH = FLY.h * px;
+      const overlaps =
+        right > fly.x + px &&
+        left < fly.x + (FLY.w - 1) * px &&
+        bottom < flyBottom + flyH &&
+        top > flyBottom;
+      if (!overlaps) {
+        continue;
+      }
+      if (this.vy < 0 && bottom > flyBottom + flyH * 0.35) {
+        fly.alive = false;
+        this.squash(
+          fx + (FLY.w * px) / 2,
+          flyBottom + flyH / 2,
+          flyBottom + flyH,
+          50
+        );
+      } else if (this.invulnerable <= 0 && this.bump()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private collectPickups() {
+    const { px } = this;
+    const { bottom, left, right, top } = this.hitbox();
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       const sx = p.x - this.dist + this.charX;
@@ -637,6 +716,24 @@ export class Runner {
         );
       }
     }
+  }
+
+  /** Landed on a bug: it pops, Byte bounces, and back-to-back stomps score more. `y` and `top` are heights above the path. */
+  private squash(x: number, y: number, top: number, base: number) {
+    this.vy = STOMP_BOUNCE * this.scale;
+    this.jumps = 1;
+    this.combo++;
+    this.stomps++;
+    this.addScore(base * Math.min(4, this.combo), x, this.groundY - top - 10);
+    audio.sfx("stomp");
+    this.burst(x, this.groundY - y, 10, [PALETTE.bug, PALETTE.paper], 220);
+  }
+
+  /** A flying bug's height right now, bobbing around its lane. */
+  private flyLift(fly: Fly) {
+    return this.still
+      ? fly.lift
+      : fly.lift + Math.sin(fly.phase * 3) * 1.5 * this.px;
   }
 
   /** Walked into a bug: stumble and lose points, and in the endless walk a life. Returns true when that ends the walk. */
@@ -797,6 +894,7 @@ export class Runner {
     this.drawMonthMarks(pal);
     this.drawPickups(pal);
     this.drawBugs();
+    this.drawFlies();
     this.drawPlayer();
     this.drawParticles();
     snowfall(ctx, {
@@ -932,6 +1030,39 @@ export class Runner {
       drawGrid(ctx, rows, x, y, px, PALETTE.bug);
       ctx.fillStyle = PALETTE.bugEye;
       ctx.fillRect(x + px, y + 3 * px, px, px);
+    }
+  }
+
+  private drawFlies() {
+    const { ctx, px, groundY } = this;
+    for (const fly of this.flies) {
+      if (!fly.alive) {
+        continue;
+      }
+      const x = Math.round(fly.x - this.dist + this.charX);
+      const lift = this.flyLift(fly);
+      const y = Math.round(groundY - lift - FLY.h * px - px * 0.5);
+      // a shadow on the path that shrinks with height, so its lane reads at a glance
+      const shadow = Math.max(3, FLY.w - Math.round(fly.lift / px / 3)) * px;
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = PALETTE.bug;
+      ctx.fillRect(
+        x + Math.round((FLY.w * px - shadow) / 2),
+        groundY - Math.round(px * 1.5),
+        shadow,
+        px
+      );
+      const rows = FLY.frames[this.still ? 0 : Math.floor(fly.phase * 12) % 2];
+      const wing = this.light ? PALETTE.bug : PALETTE.bugEye;
+      eachPixel(rows, (cx, cy, kind) => {
+        const isWing = kind === "w";
+        ctx.globalAlpha = isWing ? 0.6 : 1;
+        ctx.fillStyle = isWing ? wing : PALETTE.bug;
+        ctx.fillRect(x + cx * px, y + cy * px, px, px);
+      });
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = PALETTE.bugEye;
+      ctx.fillRect(x + 2 * px, y + 3 * px, px, px);
     }
   }
 

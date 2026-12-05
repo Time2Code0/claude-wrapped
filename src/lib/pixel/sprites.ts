@@ -101,6 +101,30 @@ export const BUG = {
   w: 9,
 };
 
+/** A flying bug for the endless walk, wings up and down. "w" is a wing. 9 × 6. */
+export const FLY = {
+  frames: [
+    [
+      "ww.....ww",
+      ".ww...ww.",
+      "..w###w..",
+      ".#######.",
+      "..#####..",
+      "...#.#...",
+    ],
+    [
+      ".........",
+      ".........",
+      "..w###w..",
+      "w#######w",
+      "ww#####ww",
+      "...#.#...",
+    ],
+  ],
+  h: 6,
+  w: 9,
+} as const;
+
 /** A collectible spark. 7 × 7. */
 export const SPARK = {
   h: 7,
