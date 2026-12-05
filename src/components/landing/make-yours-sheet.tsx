@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -252,6 +252,10 @@ function OpenStoryForm({ open }: { open: boolean }) {
       setError(null);
     }
   }, [open]);
+
+  // Next keeps this page alive (hidden) while the story is open; coming back
+  // must not find the form still waiting on a navigation that already happened.
+  useLayoutEffect(() => () => setBusy(false), []);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
