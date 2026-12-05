@@ -12,7 +12,7 @@ import { StoryPlayer } from "./story-player";
 
 type Status =
   | { kind: "loading" }
-  | { kind: "ready"; data: Wrapped }
+  | { kind: "ready"; data: Wrapped; fragment: string }
   | { kind: "broken"; error: string };
 
 /** Shows a wrapped from the URL fragment. Without one there is nothing to show, so it heads home. */
@@ -31,7 +31,7 @@ export function ViewWrapped() {
         const parsed = parseWrapped(await decodeWrapped(hash));
         setStatus(
           parsed.ok
-            ? { data: parsed.data, kind: "ready" }
+            ? { data: parsed.data, fragment: hash, kind: "ready" }
             : { error: parsed.error, kind: "broken" }
         );
       } catch {
@@ -55,7 +55,8 @@ export function ViewWrapped() {
     );
   }
   if (status.kind === "ready") {
-    return <StoryPlayer data={status.data} />;
+    // a new link in the address bar starts its own story from the first card
+    return <StoryPlayer data={status.data} key={status.fragment} />;
   }
   return <BrokenLink error={status.error} />;
 }
