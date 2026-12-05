@@ -291,6 +291,36 @@ export function StoryPlayer({ data, mode = "own" }: StoryPlayerProps) {
             {String(index + 1).padStart(2, "0")} /{" "}
             {String(cards.length).padStart(2, "0")}
           </span>
+          <button
+            aria-label={paused ? "Resume story" : "Pause story"}
+            className={cn(
+              "hitbox-2 -mr-[1.5cqw] grid size-[8cqw] cursor-pointer place-items-center rounded-full transition-colors hover:text-clay",
+              !auto && "invisible"
+            )}
+            onClick={(event) => {
+              event.stopPropagation();
+              setPaused((p) => !p);
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+            type="button"
+          >
+            <svg
+              aria-hidden="true"
+              className="size-4"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.6"
+              viewBox="0 0 24 24"
+            >
+              {paused ? (
+                <path d="M8 5.5v13l10-6.5z" />
+              ) : (
+                <path d="M9 6v12M15 6v12" />
+              )}
+            </svg>
+          </button>
           <SoundToggle
             className="-mr-[1.5cqw] size-[8cqw]"
             onToggle={(on) => {
