@@ -53,9 +53,6 @@ export interface CardDef {
   theme: Theme;
 }
 
-const fmtHours = (n: number) => hours(n);
-const fmtInt = (n: number) => int(n);
-
 /* ---------- 1. opener ---------- */
 
 function Opener({ data }: { data: Wrapped }) {
@@ -126,7 +123,7 @@ function HoursTogether({ data }: { data: Wrapped }) {
           <CountUp
             delay={200}
             duration={1500}
-            format={fmtHours}
+            kind="hours"
             value={t.hoursTogether}
           />
         </div>
@@ -182,7 +179,7 @@ function HoursTogether({ data }: { data: Wrapped }) {
             <span className="text-(--muted) text-[2.8cqw] uppercase tracking-[0.14em]">
               Claude
             </span>
-            <CountUp delay={2400} format={fmtHours} value={t.claudeHours} />h
+            <CountUp delay={2400} kind="hours" value={t.claudeHours} />h
           </span>
         ) : null}
         {ratio ? (
@@ -414,7 +411,7 @@ function Tokens({ data }: { data: Wrapped }) {
   return (
     <>
       <div className="font-serif text-[30cqw] leading-[0.85] tracking-[-0.05em]">
-        <CountUp delay={200} duration={1500} format={compact} value={total} />
+        <CountUp delay={200} duration={1500} kind="compact" value={total} />
       </div>
       <div className="mt-[1cqw] whitespace-nowrap font-serif text-[8cqw] leading-[1.05]">
         <Letters delay={900} step={30} text="tokens, back and forth" />
@@ -445,7 +442,7 @@ function Tokens({ data }: { data: Wrapped }) {
             style={d(2200)}
           >
             <span className="font-serif text-[16cqw] leading-none">
-              <CountUp delay={2200} format={fmtInt} value={novels} />
+              <CountUp delay={2200} kind="int" value={novels} />
             </span>
             <span className="font-serif text-[8cqw] italic">novels</span>
           </div>
@@ -535,7 +532,7 @@ function Value({ data }: { data: Wrapped }) {
         className="mt-[3cqw] font-serif text-[clamp(10cqw,calc(140cqw/var(--len)),24cqw)] leading-[0.9] tracking-[-0.04em]"
         style={{ "--len": usd(value.worth).length } as React.CSSProperties}
       >
-        <CountUp delay={700} duration={1700} format={usd} value={value.worth} />
+        <CountUp delay={700} duration={1700} kind="usd" value={value.worth} />
       </div>
       {paid > 0 ? (
         <>
@@ -1075,7 +1072,7 @@ function Projects({ data }: { data: Wrapped }) {
         <Letters delay={350} step={45} text={top.name} />
       </div>
       <div className="r mt-[3cqw] font-mono text-[4.2cqw]" style={d(1300)}>
-        <CountUp delay={1300} format={fmtHours} value={top.hours} /> hours
+        <CountUp delay={1300} kind="hours" value={top.hours} /> hours
         {top.sessions ? (
           <span className="text-(--muted)">
             {" "}
@@ -1227,11 +1224,7 @@ function Manners({ data }: { data: Wrapped }) {
               &ldquo;{row.word}&rdquo;
             </span>
             <span className="font-mono text-[8cqw] tabular-nums">
-              <CountUp
-                delay={500 + i * 400}
-                format={fmtInt}
-                value={row.count}
-              />
+              <CountUp delay={500 + i * 400} kind="int" value={row.count} />
             </span>
           </div>
         ))}
@@ -1325,10 +1318,10 @@ function Toolbox({ data }: { data: Wrapped }) {
           style={d(2000)}
         >
           <span className="text-[#9FD3A8] text-[7.5cqw]">
-            +<CountUp delay={2000} format={compact} value={t.linesAdded} />
+            +<CountUp delay={2000} kind="compact" value={t.linesAdded} />
           </span>
           <span className="text-[#E8A285] text-[7.5cqw]">
-            −<CountUp delay={2100} format={compact} value={t.linesRemoved} />
+            −<CountUp delay={2100} kind="compact" value={t.linesRemoved} />
           </span>
           <span className="text-(--muted) text-[2.8cqw] uppercase tracking-[0.1em]">
             lines
@@ -1458,7 +1451,7 @@ function Words({ data }: { data: Wrapped }) {
           <div className="mt-[4cqw] font-serif text-[22cqw] leading-[0.9] tracking-[-0.04em]">
             <CountUp
               delay={300}
-              format={fmtInt}
+              kind="int"
               value={data.totals.avgPromptChars}
             />
           </div>

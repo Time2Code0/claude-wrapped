@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 
+import NumberFlow, {
+  type Format,
+  usePrefersReducedMotion,
+} from "@number-flow/react";
 import { cn } from "cn";
 
 /** A CSS custom property delay, for the .r / .f / .s / .p / .gy / .gx entrance classes. */
@@ -9,56 +13,68 @@ export function d(ms: number) {
   return { "--d": `${ms}ms` } as React.CSSProperties;
 }
 
-/** Counts up to `value` once the card is shown. */
+type NumberKind = "compact" | "hours" | "int" | "usd";
+
+const EASE_OUT_EXPO = "cubic-bezier(0.16, 1, 0.3, 1)";
+
+/** Intl options that print the final value the way the matching format.ts helper does. */
+function flowFormat(kind: NumberKind, value: number): Format {
+  if (kind === "compact") {
+    const scaled =
+      value /
+      1000 ** Math.max(0, Math.floor(Math.log10(Math.max(1, value)) / 3));
+    return {
+      maximumFractionDigits: scaled >= 100 ? 0 : 1,
+      notation: "compact",
+    };
+  }
+  if (kind === "usd") {
+    const cents = value < 100 ? 2 : 0;
+    return {
+      currency: "USD",
+      maximumFractionDigits: cents,
+      minimumFractionDigits: cents,
+      style: "currency",
+    };
+  }
+  return { maximumFractionDigits: kind === "hours" && value < 100 ? 1 : 0 };
+}
+
+/** Rolls up to `value` once the card is shown. */
 export function CountUp({
   value,
   delay = 0,
   duration = 1400,
-  format = (n: number) => Math.round(n).toLocaleString("en-US"),
+  kind = "int",
   className,
 }: {
   value: number;
   delay?: number;
   duration?: number;
-  format?: (n: number) => string;
+  kind?: NumberKind;
   className?: string;
 }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const formatRef = useRef(format);
-  formatRef.current = format;
+  const still = usePrefersReducedMotion();
+  // rolling up from a number of the same length keeps its width steady
+  const [shown, setShown] = useState(
+    () => 10 ** Math.floor(Math.log10(Math.max(1, value)))
+  );
 
   useEffect(() => {
-    const show = formatRef.current;
-    const el = ref.current;
-    if (!el) {
-      return;
-    }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      el.textContent = show(value);
-      return;
-    }
-    let raf = 0;
-    let start = 0;
-    el.textContent = show(0);
-    const tick = (now: number) => {
-      if (!start) {
-        start = now + delay;
-      }
-      const t = Math.min(1, Math.max(0, (now - start) / duration));
-      const eased = 1 - (1 - t) ** 4;
-      el.textContent = show(value * eased);
-      if (t < 1) {
-        raf = requestAnimationFrame(tick);
-      }
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [value, delay, duration]);
+    const timer = setTimeout(() => setShown(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
 
+  const timing = { duration, easing: EASE_OUT_EXPO };
   return (
-    <span className={cn("tabular-nums", className)} ref={ref}>
-      {format(value)}
-    </span>
+    <NumberFlow
+      className={cn("tabular-nums", className)}
+      format={flowFormat(kind, value)}
+      locales="en-US"
+      spinTiming={timing}
+      transformTiming={timing}
+      value={still ? value : shown}
+    />
   );
 }
 
