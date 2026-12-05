@@ -1,0 +1,74 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "extends": [
+    "ultracite/biome/core",
+    "ultracite/biome/react",
+    "ultracite/biome/next"
+  ],
+  "overrides": [
+    {
+      "includes": ["**"],
+      "assist": {
+        "actions": {
+          "source": {
+            "organizeImports": {
+              "level": "on",
+              "options": {
+                "groups": [
+                  {
+                    "type": true,
+                    "source": ["**"]
+                  },
+                  {
+                    "type": true,
+                    "source": ["./**", "../**"]
+                  },
+                  ":BLANK_LINE:",
+                  ":NODE:",
+                  ":BLANK_LINE:",
+                  ["react", "react-dom"],
+                  ["next", "next/**"],
+                  ":BLANK_LINE:",
+                  [":PACKAGE:"],
+                  ":BLANK_LINE:",
+                  "@/**",
+                  ":BLANK_LINE:",
+                  ["./**", "../**"]
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/lib/game/**",
+        "src/lib/audio/**",
+        "src/lib/pixel/**",
+        "src/lib/wrapped/**",
+        "src/components/story/cards.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noIncrementDecrement": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noUnnecessaryConditions": "off"
+          },
+          "performance": {
+            "noJsxPropsBind": "off"
+          }
+        }
+      }
+    }
+  ]
+}
