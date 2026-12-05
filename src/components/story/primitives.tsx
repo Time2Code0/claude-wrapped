@@ -130,7 +130,7 @@ export function Label({
   );
 }
 
-/** A twelve-petal spark that slowly spins, unless `spin` is off (stills and exports). */
+/** A twelve-petal spark that slowly spins, unless `spin` is off (stills and exports) or motion is reduced. */
 export function SparkFlower({
   className,
   color = "currentColor",
@@ -146,7 +146,7 @@ export function SparkFlower({
       aria-hidden="true"
       className={cn(
         "block",
-        spin && "animate-[spin-slow_40s_linear_infinite]",
+        spin && "loop motion-safe:animate-[spin-slow_40s_linear_infinite]",
         className
       )}
       viewBox="-50 -50 100 100"

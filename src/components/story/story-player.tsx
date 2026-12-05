@@ -24,25 +24,29 @@ import { buildCards, type Theme } from "./cards";
 const THEMES: Record<Theme, React.CSSProperties> = {
   clay: {
     "--bg": "#D97757",
-    "--muted": "rgba(31,30,28,.68)",
+    "--focus-ring": "var(--color-ink)",
+    "--muted": "rgba(31,30,28,.88)",
     "--rule": "rgba(31,30,28,.22)",
     color: "#1F1E1C",
   } as React.CSSProperties,
   coal: {
     "--bg": "#141413",
+    "--focus-ring": "var(--color-clay)",
     "--muted": "rgba(245,241,234,.6)",
     "--rule": "rgba(245,241,234,.16)",
     color: "#F5F1EA",
   } as React.CSSProperties,
   ink: {
     "--bg": "#262624",
+    "--focus-ring": "var(--color-clay)",
     "--muted": "rgba(245,241,234,.6)",
     "--rule": "rgba(245,241,234,.16)",
     color: "#F5F1EA",
   } as React.CSSProperties,
   paper: {
     "--bg": "#F5F1EA",
-    "--muted": "rgba(31,30,28,.6)",
+    "--focus-ring": "var(--color-ink)",
+    "--muted": "rgba(31,30,28,.66)",
     "--rule": "rgba(31,30,28,.16)",
     color: "#1F1E1C",
   } as React.CSSProperties,
@@ -51,15 +55,24 @@ const THEMES: Record<Theme, React.CSSProperties> = {
 const HOLD_MS = 220;
 const EXIT_MS = 150;
 
-/** The card being left slides out the way the story is going before the next one follows it in; what is on each card enters through its own CSS. */
+const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
+const EASE_OUT_QUINT = [0.23, 1, 0.32, 1] as const;
+
+/**
+ * The card being left slides out the way the story is going before the next one follows it in; what is on each card enters through its own CSS.
+ * Transforms are full strings, not `x`, so the slide can run off the main thread while the next card mounts.
+ */
 const SLIDE: Variants = {
-  enter: (dir: number) => ({ x: `${dir * 6}%` }),
+  enter: (dir: number) => ({ transform: `translateX(${dir * 6}%)` }),
   exit: (dir: number) => ({
     opacity: 0,
-    transition: { duration: EXIT_MS / 1000, ease: "easeIn" },
-    x: `${dir * -6}%`,
+    transform: `translateX(${dir * -6}%)`,
+    transition: { duration: EXIT_MS / 1000, ease: EASE_OUT_QUINT },
   }),
-  shown: { transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] }, x: 0 },
+  shown: {
+    transform: "translateX(0%)",
+    transition: { duration: 0.4, ease: EASE_OUT_EXPO },
+  },
 };
 
 interface StoryPlayerProps {
@@ -237,9 +250,9 @@ export function StoryPlayer({ data, mode = "own" }: StoryPlayerProps) {
   const auto = card.duration !== null && started;
 
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-5 bg-paper-2 px-3 py-6 text-ink">
+    <div className="flex min-h-svh flex-col items-center justify-center gap-5 bg-paper-2 px-3 py-6 text-ink [--focus-ring:var(--color-ink)]">
       {mode === "demo" ? (
-        <p className="font-mono text-[11px] text-ink/60 uppercase tracking-[0.14em]">
+        <p className="font-mono text-[11px] text-ink/70 uppercase tracking-[0.14em]">
           Demo story · made-up numbers ·{" "}
           <Link className="text-ink underline underline-offset-2" href="/">
             make yours
@@ -360,8 +373,8 @@ export function StoryPlayer({ data, mode = "own" }: StoryPlayerProps) {
         >
           <div className="absolute inset-x-0 bottom-[3cqw] h-[1cqw] bg-[radial-gradient(circle,var(--rule)_45%,transparent_50%)] bg-size-[2.4cqw_1cqw]" />
           <div
-            className="absolute bottom-[4cqw] h-[6cqw] w-[8cqw] transition-[left] duration-1000 ease-out-expo"
-            style={{ left: `calc(${4 + progress * 80}%)` }}
+            className="absolute bottom-[4cqw] left-0 h-[6cqw] w-[8cqw] transition-transform duration-1000 ease-out-expo motion-reduce:transition-none"
+            style={{ transform: `translateX(${4 + progress * 80}cqw)` }}
           >
             <WalkingByte className="size-full" />
           </div>
@@ -417,7 +430,7 @@ function StoryActions({ data, mode }: { data: Wrapped; mode: "demo" | "own" }) {
   };
 
   const pill =
-    "inline-flex h-11 cursor-pointer items-center gap-2.5 rounded-full px-5 font-semibold text-[12px] uppercase tracking-[0.14em] transition-[transform,background-color] active:scale-[.97]";
+    "inline-flex h-11 cursor-pointer items-center gap-2.5 rounded-full px-5 font-semibold text-[12px] uppercase tracking-[0.14em] transition-[scale,background-color] active:scale-[.97]";
 
   const primaryClass = cn(pill, "bg-ink text-paper hover:bg-ink/85");
   let primary: React.ReactNode;

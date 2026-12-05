@@ -310,9 +310,7 @@ export function ExportStudio({
               aria-selected={selected}
               className={cn(
                 "cursor-pointer rounded-full px-[3cqw] py-[1.6cqw] font-sans font-semibold text-[2.7cqw] uppercase tracking-[0.16em] transition-colors",
-                selected
-                  ? "bg-ink/10 text-ink"
-                  : "text-ink/55 hover:text-ink/80"
+                selected ? "bg-ink/10 text-ink" : "text-ink/70 hover:text-ink"
               )}
               id={`${uid}-tab-${f.id}`}
               key={f.id}
@@ -457,7 +455,7 @@ export function ExportStudio({
       <div className="mt-[3.4cqw] flex items-center justify-center gap-[4.5cqw] px-[5cqw]">
         <button
           aria-busy={status.kind === "busy"}
-          className="inline-flex h-[10.5cqw] min-w-[30cqw] cursor-pointer items-center justify-center rounded-full bg-clay px-[5cqw] font-sans font-semibold text-[3.5cqw] text-ink transition-[transform,background-color] hover:bg-clay-deep hover:text-paper active:scale-[.97] disabled:cursor-progress"
+          className="inline-flex h-[10.5cqw] min-w-[30cqw] cursor-pointer items-center justify-center rounded-full bg-clay px-[5cqw] font-sans font-semibold text-[3.5cqw] text-ink transition-[scale,background-color,color] hover:bg-clay-deep hover:text-paper enabled:active:scale-[.97] disabled:cursor-progress"
           disabled={status.kind === "busy"}
           onClick={save}
           type="button"
@@ -487,7 +485,7 @@ export function ExportStudio({
           : ""}
       </p>
       {status.kind === "error" ? (
-        <p className="mt-[1.5cqw] text-center font-mono text-[2.5cqw] text-clay-deep">
+        <p className="mt-[1.5cqw] text-center font-mono text-[2.5cqw] text-clay-ink">
           {status.message}
         </p>
       ) : null}

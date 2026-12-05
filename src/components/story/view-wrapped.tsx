@@ -64,7 +64,7 @@ export function ViewWrapped() {
 function BrokenLink({ error }: { error: string }) {
   return (
     <main className="flex min-h-svh items-start justify-center bg-night px-4 pt-[max(40px,8svh)] pb-10">
-      <div className="w-full max-w-[560px] -rotate-[0.3deg] rounded-[4px] border border-ink/20 bg-paper p-[clamp(20px,4vw,40px)] text-ink shadow-[0_30px_50px_-30px_rgba(0,0,0,.6)]">
+      <div className="w-full max-w-[560px] -rotate-[0.3deg] rounded-[4px] border border-ink/20 bg-paper p-[clamp(20px,4vw,40px)] text-ink shadow-[0_30px_50px_-30px_rgba(0,0,0,.6)] [--focus-ring:var(--color-ink)]">
         <span className="inline-flex items-center gap-2 font-mono font-semibold text-[10.5px] text-clay-ink uppercase tracking-[0.16em]">
           <Byte className="h-4 w-[21px]" />
           Almost there

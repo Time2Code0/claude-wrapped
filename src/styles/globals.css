@@ -14,8 +14,8 @@
   --color-night: #191817;
   --color-coal: #141413;
   --color-clay: #d97757;
-  --color-clay-deep: #b85c3d;
-  --color-clay-ink: #c8643f;
+  --color-clay-deep: #ab5639;
+  --color-clay-ink: #ac5636;
   --color-clay-light: #e7b19a;
 
   --color-background: var(--color-night);
@@ -46,8 +46,9 @@
     @apply border-foreground/10;
   }
 
+  /* clay reads on dark surfaces only; light ones set --focus-ring to ink */
   :focus-visible {
-    outline: 2px solid var(--color-clay);
+    outline: 2px solid var(--focus-ring, var(--color-clay));
     outline-offset: 3px;
   }
 

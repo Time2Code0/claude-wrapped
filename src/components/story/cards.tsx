@@ -61,10 +61,10 @@ function Opener({ data }: { data: Wrapped }) {
     : String(data.year);
   return (
     <>
-      <SparkFlower
-        className="f pointer-events-none absolute -top-[16cqw] -right-[26cqw] w-[72cqw]"
-        color="var(--color-clay)"
-      />
+      {/* the entrance fade sits on a wrapper: on the svg it would replace the spin and loop forever */}
+      <div className="f pointer-events-none absolute -top-[16cqw] -right-[26cqw] w-[72cqw]">
+        <SparkFlower color="var(--color-clay)" />
+      </div>
       <div className="flex-1" />
       <Label className="r" style={d(500)}>
         Claude Code · {range}
@@ -137,7 +137,7 @@ function HoursTogether({ data }: { data: Wrapped }) {
       <div className="relative mx-auto mt-[8cqw] h-[44cqw] w-[70cqw]">
         {[0, 1, 2, 3, 4].map((i) => (
           <PixelGrid
-            className="absolute animate-[float-up_3.2s_ease-out_infinite] [animation-play-state:var(--play,running)]"
+            className="loop absolute motion-safe:animate-[float-up_3.2s_ease-out_infinite]"
             colors={{ "#": PALETTE.clay }}
             key={i}
             rows={HEART.rows}
@@ -1514,7 +1514,9 @@ function Persona({ data }: { data: Wrapped }) {
   return (
     <>
       <div className="pointer-events-none absolute top-[14cqw] left-1/2 w-[120cqw] -translate-x-1/2 opacity-[0.12]">
-        <SparkFlower className="f w-full" color="var(--color-ink)" />
+        <div className="f">
+          <SparkFlower color="var(--color-ink)" />
+        </div>
       </div>
       <Label className="r relative">Your Claude personality</Label>
       <div className="relative flex flex-1 flex-col items-center justify-center text-center">

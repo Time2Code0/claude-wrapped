@@ -203,7 +203,9 @@
   animation-duration: 1s;
   animation-timing-function: var(--ease-out-expo);
 }
-.card .pix-in {
+/* decorative loops (spark spin, floating hearts) pause with the story */
+.card .pix-in,
+.card .loop {
   animation-play-state: var(--play, running);
 }
 
@@ -221,15 +223,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* entrances keep their timing but lose their travel: everything fades in */
   .card .r,
-  .card .f,
   .card .s,
-  .card .p,
+  .card .p {
+    animation-name: fade;
+    animation-duration: 0.4s;
+    animation-timing-function: ease-out;
+  }
   .card .gy,
-  .card .gx,
-  .pix-in {
-    animation-duration: 0.01ms !important;
-    animation-delay: 0ms !important;
+  .card .gx {
+    animation-name: fade;
   }
   .byte-walk .byte-walk-b {
     display: none;
@@ -256,25 +260,24 @@
   text-decoration: none;
   cursor: pointer;
   border-radius: 4px;
+  -webkit-tap-highlight-color: transparent;
   transition:
-    transform 0.2s var(--ease-out-expo),
-    box-shadow 0.2s var(--ease-out-expo),
-    background-color 0.2s;
+    transform 0.16s var(--ease-out-expo),
+    filter 0.16s var(--ease-out-expo),
+    box-shadow 0.16s ease,
+    background-color 0.16s ease;
 }
 
+/* the hard offset shadow is a drop-shadow filter, so the press animates on the compositor */
 .btn-pixel {
   padding: 14px 24px;
   font-size: 13px;
   color: var(--color-ink);
   background: var(--color-paper);
-  box-shadow: 4px 4px 0 rgb(245 241 234 / 0.24);
-}
-.btn-pixel:hover {
-  box-shadow: 5px 5px 0 rgb(245 241 234 / 0.24);
-  transform: translate(-1px, -1px);
+  filter: drop-shadow(4px 4px 0 rgb(245 241 234 / 0.24));
 }
 .btn-pixel:active {
-  box-shadow: 1px 1px 0 rgb(245 241 234 / 0.24);
+  filter: drop-shadow(1px 1px 0 rgb(245 241 234 / 0.24));
   transform: translate(3px, 3px);
 }
 
@@ -283,9 +286,6 @@
   font-size: 13px;
   color: var(--color-paper);
   box-shadow: inset 0 0 0 1px rgb(245 241 234 / 0.34);
-}
-.btn-ghost:hover {
-  box-shadow: inset 0 0 0 1px rgb(245 241 234 / 0.7);
 }
 .btn-ghost:active {
   transform: translateY(1px);
@@ -298,11 +298,8 @@
   letter-spacing: 0.04em;
   box-shadow: inset 0 0 0 1px rgb(31 30 28 / 0.3);
 }
-.btn-paper:hover {
-  box-shadow: inset 0 0 0 1px var(--color-ink);
-}
-.btn-paper:active {
-  transform: translateY(1px) scale(0.98);
+.btn-paper:not(:disabled):active {
+  transform: translateY(1px) scale(0.97);
 }
 
 /* the filled variant of .btn-paper, for the one action a sheet leads with */
@@ -311,8 +308,23 @@
   background: var(--color-ink);
   box-shadow: none;
 }
-.btn-paper.btn-ink:hover {
-  background: rgb(31 30 28 / 0.86);
+
+/* hover styling only where a pointer can hover, so a tap never leaves it stuck on */
+@media (hover: hover) and (pointer: fine) {
+  .btn-pixel:hover:not(:active) {
+    filter: drop-shadow(5px 5px 0 rgb(245 241 234 / 0.24));
+    transform: translate(-1px, -1px);
+  }
+  .btn-ghost:hover {
+    box-shadow: inset 0 0 0 1px rgb(245 241 234 / 0.7);
+  }
+  .btn-paper:not(:disabled):hover {
+    box-shadow: inset 0 0 0 1px var(--color-ink);
+  }
+  .btn-paper.btn-ink:not(:disabled):hover {
+    background: rgb(31 30 28 / 0.86);
+    box-shadow: none;
+  }
 }
 
 /* ---------- runner HUD ---------- */
