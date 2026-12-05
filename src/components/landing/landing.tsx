@@ -10,7 +10,12 @@ import { SoundToggle } from "@/components/sound-toggle";
 import { Icon } from "@/components/ui/icon";
 import { config } from "@/config/site";
 import { audio } from "@/lib/audio/engine";
-import { type GameState, MAX_LIVES, Runner } from "@/lib/game/runner";
+import {
+  type FinishOutcome,
+  type GameState,
+  MAX_LIVES,
+  Runner,
+} from "@/lib/game/runner";
 import { MONTH_NAMES, MONTHS, TIMELINE_2026 } from "@/lib/timeline";
 
 import { MakeYoursSheet } from "./make-yours-sheet";
@@ -31,6 +36,13 @@ function finishOf(sheet: Sheet) {
 }
 
 const FACT_MS = 4400;
+
+/** How long the walk's ending plays before the sheet opens. "Make yours" mid-walk was a click, so it opens at once. */
+const FINISH_DELAY: Record<FinishOutcome, number> = {
+  over: 1600,
+  skip: 0,
+  won: 2400,
+};
 
 const TYPING_TAGS = /^(INPUT|TEXTAREA|SELECT)$/;
 const JUMP_KEYS = new Set([" ", "ArrowUp", "w", "W"]);
@@ -96,7 +108,7 @@ export function Landing({ prompt, year }: { prompt: string; year: number }) {
             }
             finishTimer.current = setTimeout(
               () => setSheet({ ...stats, outcome: over ? "over" : "won" }),
-              over ? 1600 : 2400
+              FINISH_DELAY[outcome]
             );
           },
           onLight: setLight,
