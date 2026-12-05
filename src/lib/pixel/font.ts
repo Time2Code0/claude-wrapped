@@ -50,11 +50,11 @@ const GLYPHS: Record<string, readonly string[]> = {
   "×": [".....", ".....", "#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
 };
 
-export const GLYPH_W = 5;
+const GLYPH_W = 5;
 export const GLYPH_H = 7;
-export const GLYPH_ADVANCE = 6;
+const GLYPH_ADVANCE = 6;
 
-export function glyph(char: string) {
+function glyph(char: string) {
   return GLYPHS[char.toUpperCase()] ?? GLYPHS[" "];
 }
 
