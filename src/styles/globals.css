@@ -5,8 +5,6 @@
 
 @import "./wrapped.css";
 
-@custom-variant dark (&:is(.dark *));
-
 @theme {
   --color-transparent: transparent;
 
