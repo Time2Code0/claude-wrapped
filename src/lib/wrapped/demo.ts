@@ -40,11 +40,22 @@ export const DEMO_WRAPPED: Wrapped = {
     planUsdMonth: 200,
   },
   daily,
+  firstPrompt: {
+    at: "2026-01-06T09:14",
+    project: "pixel-garden",
+    text: "happy new year claude! lets build a tiny garden that grows one pixel flower for every commit i push",
+  },
   generatedAt: "2026-12-03",
   hours: [
     3.1, 1.4, 0.6, 0.2, 0.1, 0.4, 2.8, 9.4, 28.6, 52.1, 61.4, 58.2, 31.5, 48.9,
     63.7, 66.2, 57.4, 41.8, 22.6, 19.7, 31.2, 36.4, 24.8, 9.6,
   ],
+  limits: {
+    hits: 23,
+    months: [0, 0, 1, 0, 2, 1, 3, 2, 6, 5, 3, 0],
+    waitHours: 41.5,
+    weekly: 2,
+  },
   longestSitting: { hours: 7.8, prompts: 94, start: "2026-09-17T09:12" },
   manners: { interrupts: 412, please: 1873, thanks: 964 },
   models: [

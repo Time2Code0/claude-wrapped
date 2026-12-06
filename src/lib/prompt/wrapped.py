@@ -33,6 +33,14 @@ INTERRUPTED = "[Request interrupted"
 PLEASE = re.compile(r"\b(please|pls|plz)\b", re.I)
 THANKS = re.compile(r"\b(thanks|thank you|thank u|thx|cheers)\b", re.I)
 COMMAND = re.compile(r"<command-name>/?([^<\s]{1,80})</command-name>")
+# the notice Claude Code writes into the log when a plan's usage limit stops a reply
+LIMIT_TEXT = re.compile(r"usage limit reached|limit reached|hit your [\w -]{0,24}limit", re.I)
+LIMIT_RESET = re.compile(r"\|(\d{10})\b")
+LIMIT_MAX_WAIT = 7 * 24 * 3600
+# keep secrets, emails and long tokens out of the first prompt we put in the link
+SECRET = re.compile(r"\b(?:sk|pk|ghp|gho|xox[a-z])[-_][A-Za-z0-9_-]{8,}|\b[A-Za-z0-9_-]{32,}\b")
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+FIRST_PROMPT_CHARS = 240
 # slash commands that change settings or the session rather than run a skill
 BUILTIN_COMMANDS = {
     "add-dir", "agents", "bashes", "bug", "clear", "color", "compact", "config", "context", "copy", "cost",
@@ -87,6 +95,7 @@ def parse_args():
     ap.add_argument("--plan-usd", type=float, default=0, help="what you pay per month; 0 hides the value card")
     ap.add_argument("--plan-name", default="")
     ap.add_argument("--hide-projects", action="store_true", help="replace project names with 'Project 1', 'Project 2', ...")
+    ap.add_argument("--hide-first-prompt", action="store_true", help="leave your first prompt of the year out of the story")
     ap.add_argument("--root", default=LOG_ROOT)
     ap.add_argument("--site", default="", help="base URL of the Claude Wrapped site, used to print a share link")
     ap.add_argument("--out", default="", help="also write the JSON to this file")
@@ -152,14 +161,44 @@ def skill_name(name):
     return name[:60]
 
 
+def limit_hit(row, message):
+    """(kind, resets at, text) when this assistant row is a usage limit notice, else None."""
+    text = message_text(message.get("content")) or ""
+    if row.get("apiError") != "usage_limit_reached" and not (
+        row.get("error") == "rate_limit" and LIMIT_TEXT.search(text)
+    ):
+        return None
+    info = row.get("quotaLimits") or (row.get("apiErrorParams") or {}).get("rate_limit_info") or {}
+    kind = info.get("rateLimitType") or ("seven_day" if "week" in text.lower() else "five_hour")
+    resets = info.get("resetsAt")
+    if not isinstance(resets, (int, float)):
+        match = LIMIT_RESET.search(text)
+        resets = int(match.group(1)) if match else None
+    return kind, resets, text[:80]
+
+
+def clip_prompt(text):
+    """A prompt squeezed onto one line, secrets masked and cut at a word near the limit."""
+    text = text.replace(HOME, "~")
+    text = EMAIL.sub("•••", SECRET.sub("•••", text))
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= FIRST_PROMPT_CHARS:
+        return text
+    cut = text[: FIRST_PROMPT_CHARS - 1]
+    space = cut.rfind(" ")
+    if space > FIRST_PROMPT_CHARS * 0.7:
+        cut = cut[:space]
+    return cut.rstrip(" ,.;:-") + "…"
+
+
 def count_lines(value):
     value = value or ""
     return value.count("\n") + 1 if value else 0
 
 
 def read_logs(root, start, end):
-    """Collect events, prompts, interruptions, skill runs, usage and tool calls between two timestamps, deduplicated by id."""
-    events, prompts, interrupts, skills, usage, tools = {}, {}, {}, {}, {}, {}
+    """Collect events, prompts, interruptions, skill runs, usage, tool calls and limit hits between two timestamps, deduplicated by id."""
+    events, prompts, interrupts, skills, usage, tools, limits = {}, {}, {}, {}, {}, {}, {}
     for folder, _, names in os.walk(root):
         for name in names:
             if not name.endswith(".jsonl"):
@@ -201,9 +240,16 @@ def read_logs(root, start, end):
                             interrupts[uid] = ts
                         elif text and not text.startswith(NOISE_PREFIXES):
                             polite = (bool(PLEASE.search(text)), bool(THANKS.search(text)))
-                            prompts[uid] = (ts, text[:400], len(text), session, polite)
+                            prompts[uid] = (ts, text[:400], len(text), session, polite, project)
                         continue
                     model = message.get("model") or ""
+                    hit = limit_hit(row, message) if model == "<synthetic>" or row.get("error") else None
+                    if hit:
+                        kind, resets, text = hit
+                        # retries inside one window repeat the notice; a window is one hit
+                        key = (kind, resets) if resets else (kind, text, dt.date.fromtimestamp(ts))
+                        if key not in limits or ts < limits[key][0]:
+                            limits[key] = (ts, kind, resets)
                     mid = message.get("id")
                     if mid and model and not model.startswith("<"):
                         u = message.get("usage") or {}
@@ -236,7 +282,7 @@ def read_logs(root, start, end):
                         elif tool == "Write":
                             added, target = count_lines(args.get("content")), args.get("file_path")
                         tools[block.get("id") or uid + tool] = (tool, added, removed, target)
-    return events, prompts, interrupts, skills, usage, tools
+    return events, prompts, interrupts, skills, usage, tools, limits
 
 
 def spans(times, gap):
@@ -334,11 +380,11 @@ def main():
     start = dt.datetime(year, 1, 1).timestamp()
     end = dt.datetime(year + 1, 1, 1).timestamp()
     print("Reading Claude Code logs for %d ..." % year, file=sys.stderr)
-    events, prompts, interrupts, skills, usage, tools = read_logs(args.root, start, end)
+    events, prompts, interrupts, skills, usage, tools, limits = read_logs(args.root, start, end)
     if not prompts:
         sys.exit("No Claude Code prompts found for %d in %s" % (year, args.root))
 
-    prev_events, prev_prompts, _, _, prev_usage, _ = read_logs(args.root, dt.datetime(year - 1, 1, 1).timestamp(), start)
+    prev_events, prev_prompts, _, _, prev_usage, _, _ = read_logs(args.root, dt.datetime(year - 1, 1, 1).timestamp(), start)
 
     sessions_with_prompts = {p[3] for p in prompts.values()}
     events = [e for e in events.values() if e[1] in sessions_with_prompts]
@@ -459,6 +505,35 @@ def main():
             "tokens": sum(sum(u[1:]) for u in prev_usage.values()),
         }
 
+    limit_stats = None
+    if limits:
+        limit_months = [0] * 12
+        waited = 0.0
+        for ts, kind, resets in limits.values():
+            limit_months[dt.datetime.fromtimestamp(ts).month - 1] += 1
+            if resets:
+                waited += min(LIMIT_MAX_WAIT, max(0, resets - ts))
+        limit_stats = {
+            "hits": len(limits),
+            "weekly": sum(1 for _, kind, _ in limits.values() if kind.startswith("seven_day")),
+            "waitHours": round(waited / 3600, 1),
+            "months": limit_months,
+        }
+
+    first_prompt = None
+    if not args.hide_first_prompt:
+        first = prompt_list[0]
+        project = first[5]
+        if args.hide_projects:
+            project = alias.get(project, "")
+        first_prompt = {
+            "text": clip_prompt(first[1]),
+            "at": dt.datetime.fromtimestamp(first[0]).isoformat(timespec="minutes"),
+            "project": project or "",
+        }
+        if not first_prompt["text"]:
+            first_prompt = None
+
     def iso_day(index):
         return (day0 + dt.timedelta(index)).isoformat()
 
@@ -515,6 +590,8 @@ def main():
             "thanks": sum(1 for p in prompt_list if p[4][1]),
             "interrupts": len(interrupts),
         },
+        "limits": limit_stats,
+        "firstPrompt": first_prompt,
         "persona": {"key": persona, "title": PERSONAS[persona][0], "line": PERSONAS[persona][1]},
         "prevYear": prev_year,
     }

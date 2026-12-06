@@ -29,15 +29,16 @@ Please make my Claude Wrapped: a Spotify-Wrapped-style review of my year with Cl
 
 ## Steps
 
-1. Ask me two quick questions in a single message, then wait for my answer:
+1. Ask me three quick questions in a single message, then wait for my answer:
    - What do I pay for Claude per month? Pro ($20), Max 5x ($100), Max 20x ($200), or API pay-as-you-go (use 0, which hides the value card).
    - Should my project names appear in the story, or be hidden as "Project 1", "Project 2", …?
+   - Should my first prompt of the year appear, word for word, on its own card? (Secrets, emails and my home folder are masked either way.)
 2. Save the script from the "Script" section to a temporary file, for example \`/tmp/claude-wrapped.py\`, exactly as written. It needs Python 3.8 or newer and nothing else.
 3. Run it:
    \`\`\`bash
    python3 /tmp/claude-wrapped.py --year ${year} --plan-usd <MONTHLY_USD> --plan-name "<PLAN NAME>" --site ${site}
    \`\`\`
-   Add \`--hide-projects\` if I want project names hidden.
+   Add \`--hide-projects\` if I want project names hidden, and \`--hide-first-prompt\` if I want my first prompt left out.
 4. The script prints one line of JSON, then a line that starts with \`SHARE_LINK\`. Reply with:
    - A three-line teaser: hours together, longest streak in days, and my persona title.
    - The link as a markdown link, copied exactly and in full: \`[Open my Claude Wrapped](<the link>)\`.

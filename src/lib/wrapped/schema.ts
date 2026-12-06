@@ -22,8 +22,25 @@ export const wrappedSchema = z.object({
     .nullable()
     .catch(null),
   daily: z.array(count).max(366).catch([]),
+  firstPrompt: z
+    .object({
+      at: z.string().catch(""),
+      project: z.string().max(80).catch(""),
+      text: z.string().min(1).max(320),
+    })
+    .nullable()
+    .catch(null),
   generatedAt: z.string().catch(""),
   hours: z.array(count).length(24).nullable().catch(null),
+  limits: z
+    .object({
+      hits: count,
+      months: z.array(count).length(12).nullable().catch(null),
+      waitHours: count,
+      weekly: count,
+    })
+    .nullable()
+    .catch(null),
   longestSitting: z
     .object({ hours: count, prompts: count, start: z.string() })
     .nullable()
