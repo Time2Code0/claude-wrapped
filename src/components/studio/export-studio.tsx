@@ -553,23 +553,41 @@ export function ExportStudio({
             aria-label="Poster style"
             className="m-0 flex min-w-0 items-center gap-[1.4cqw] border-0 p-0"
           >
-            {posters.map((p, i) => (
-              <button
-                aria-label={`${p.label} poster`}
-                aria-pressed={i === active}
-                className={cn(
-                  "hitbox-[1.2cqw] cursor-pointer rounded-full font-sans font-semibold uppercase transition-[background-color,color]",
-                  i === active
-                    ? "bg-ink/10 px-[2.6cqw] py-[1.1cqw] text-[2.5cqw] text-ink tracking-[0.16em]"
-                    : "size-[2cqw] bg-ink/25 hover:bg-ink/45"
-                )}
-                key={p.id}
-                onClick={() => select(i)}
-                type="button"
-              >
-                {i === active ? p.label : null}
-              </button>
-            ))}
+            {/*
+             * Every pip keeps its label mounted and morphs between dot and pill:
+             * the 0fr → 1fr column opens the label's width, so size, padding and
+             * colour all travel together instead of the shape snapping mid-fade.
+             */}
+            {posters.map((p, i) => {
+              const on = i === active;
+              return (
+                <button
+                  aria-label={`${p.label} poster`}
+                  aria-pressed={on}
+                  className={cn(
+                    "hitbox-[1.2cqw] grid min-w-[2cqw] cursor-pointer items-center rounded-full font-sans font-semibold text-[2.5cqw] text-ink uppercase leading-none tracking-[0.16em] transition-[grid-template-columns,height,padding,background-color] duration-300 ease-out-expo motion-reduce:transition-none",
+                    on
+                      ? "h-[5.6cqw] grid-cols-[1fr] bg-ink/10 px-[2.6cqw]"
+                      : "h-[2cqw] grid-cols-[0fr] bg-ink/25 px-0 hover:bg-ink/45"
+                  )}
+                  key={p.id}
+                  onClick={() => select(i)}
+                  type="button"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "min-w-0 overflow-hidden whitespace-nowrap transition-opacity motion-reduce:transition-none",
+                      on
+                        ? "opacity-100 delay-75 duration-200"
+                        : "opacity-0 duration-100"
+                    )}
+                  >
+                    {p.label}
+                  </span>
+                </button>
+              );
+            })}
           </fieldset>
           <span aria-hidden="true" className="h-[5cqw] w-px bg-ink/15" />
           <fieldset
