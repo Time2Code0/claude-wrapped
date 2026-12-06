@@ -70,6 +70,15 @@ interface Job {
   swatch: (typeof SWATCHES)[number];
 }
 
+/** px a pointer travels before it counts as a drag rather than a tap */
+const DRAG_SLOP = 8;
+/** share of a poster's width a slow drag must cover to move to the next one */
+const DRAG_RATIO = 0.18;
+/** px per ms; a flick faster than this moves on whatever the distance */
+const FLING_VELOCITY = 0.35;
+/** quiet time after the last scroll before snapping comes back on */
+const SETTLE_MS = 160;
+
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -148,6 +157,10 @@ export function ExportStudio({
 
   const frame = useRef(0);
   const onScroll = () => {
+    // a landing scroll still under way pushes back turning snapping on again
+    if (settle.current !== undefined) {
+      releaseSnap();
+    }
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       const track = trackRef.current;
@@ -177,6 +190,149 @@ export function ExportStudio({
     const clamped = Math.max(0, Math.min(posters.length - 1, index));
     setActive(clamped);
     scrollToSlide(clamped, true);
+  };
+
+  /*
+   * Swipe: the track follows the finger (or mouse) 1:1 through scrollLeft, then
+   * lands on the next poster when the drag went far or fast enough. Owning the
+   * gesture instead of leaving it to native touch scrolling keeps it working
+   * where nested scrollers misbehave, and lets a mouse drag do the same.
+   */
+  const drag = useRef<{
+    id: number;
+    from: number;
+    scroll: number;
+    startX: number;
+    startY: number;
+    moving: boolean;
+    samples: { t: number; x: number }[];
+  } | null>(null);
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(settle.current), []);
+
+  /** Snapping fights scrollLeft writes, so it is off from the first move until the landing scroll stops. */
+  const holdSnap = (track: HTMLElement) => {
+    clearTimeout(settle.current);
+    settle.current = undefined;
+    track.style.scrollSnapType = "none";
+  };
+  const releaseSnap = () => {
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      settle.current = undefined;
+      if (trackRef.current && !drag.current) {
+        trackRef.current.style.scrollSnapType = "";
+      }
+    }, SETTLE_MS);
+  };
+
+  const onTrackPointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    const track = trackRef.current;
+    if (!track || event.button > 0 || drag.current) {
+      return;
+    }
+    drag.current = {
+      from: activeRef.current,
+      id: event.pointerId,
+      moving: false,
+      samples: [{ t: event.timeStamp, x: event.clientX }],
+      scroll: track.scrollLeft,
+      startX: event.clientX,
+      startY: event.clientY,
+    };
+  };
+
+  const onTrackPointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    const track = trackRef.current;
+    if (!(d && track) || event.pointerId !== d.id) {
+      return;
+    }
+    const dx = event.clientX - d.startX;
+    if (!d.moving) {
+      const dy = event.clientY - d.startY;
+      if (Math.abs(dx) < DRAG_SLOP && Math.abs(dy) < DRAG_SLOP) {
+        return;
+      }
+      if (Math.abs(dy) > Math.abs(dx)) {
+        drag.current = null; // a vertical pan, leave it to the page
+        return;
+      }
+      d.moving = true;
+      track.setPointerCapture(event.pointerId);
+      holdSnap(track);
+    }
+    track.scrollLeft = d.scroll - dx;
+    d.samples.push({ t: event.timeStamp, x: event.clientX });
+    if (d.samples.length > 6) {
+      d.samples.shift();
+    }
+  };
+
+  /** A tap on a neighbouring poster brings it to the centre. */
+  const tapSlide = (target: EventTarget) => {
+    const track = trackRef.current;
+    const slide = target instanceof Element && target.closest("[data-slide]");
+    if (!(track && slide)) {
+      return;
+    }
+    const i = [...track.querySelectorAll("[data-slide]")].indexOf(slide);
+    if (i >= 0 && i !== activeRef.current) {
+      holdSnap(track);
+      select(i);
+      releaseSnap();
+    }
+  };
+
+  /** Where a drag lands: one poster on from where it began when it went far or fast enough, else the nearest. */
+  const landing = (
+    d: NonNullable<typeof drag.current>,
+    x: number,
+    t: number
+  ) => {
+    const dx = x - d.startX;
+    const [first] = d.samples;
+    const velocity = t > first.t ? (x - first.x) / (t - first.t) : 0;
+    const slideWidth =
+      trackRef.current?.querySelector<HTMLElement>("[data-slide]")
+        ?.offsetWidth ?? 1;
+    const step = dx < 0 ? 1 : -1;
+    const flung =
+      Math.abs(velocity) > FLING_VELOCITY && Math.sign(velocity) === -step;
+    const nearest = activeRef.current;
+    // a long drag that already passed a poster lands on the nearest one
+    if (nearest !== d.from) {
+      return nearest;
+    }
+    return flung || Math.abs(dx) > slideWidth * DRAG_RATIO
+      ? d.from + step
+      : nearest;
+  };
+
+  const onTrackPointerUp = (event: React.PointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    if (!d || event.pointerId !== d.id) {
+      return;
+    }
+    drag.current = null;
+    if (!d.moving) {
+      tapSlide(event.target);
+      return;
+    }
+    select(landing(d, event.clientX, event.timeStamp));
+    releaseSnap();
+  };
+
+  const onTrackPointerCancel = (event: React.PointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    if (!d || event.pointerId !== d.id) {
+      return;
+    }
+    drag.current = null;
+    if (d.moving) {
+      select(activeRef.current);
+      releaseSnap();
+    }
   };
 
   const onTrackKey = (event: React.KeyboardEvent) => {
@@ -340,8 +496,13 @@ export function ExportStudio({
         <section
           aria-label={`Poster styles. ${def.label}, ${active + 1} of ${posters.length}. Use the arrow keys to browse.`}
           aria-roledescription="carousel"
-          className="relative mt-[2.4cqw] flex min-h-0 flex-1 snap-x snap-mandatory items-center gap-[4cqw] overflow-x-auto overscroll-x-contain [container-type:size] [scrollbar-width:none] focus-visible:outline-offset-[-3px] [&::-webkit-scrollbar]:hidden"
+          className="relative mt-[2.4cqw] flex min-h-0 flex-1 cursor-grab touch-pan-y touch-pinch-zoom snap-x snap-mandatory items-center gap-[4cqw] overflow-x-auto overscroll-x-contain [container-type:size] [scrollbar-width:none] focus-visible:outline-offset-[-3px] active:cursor-grabbing [&::-webkit-scrollbar]:hidden"
+          onDragStart={(event) => event.preventDefault()}
           onKeyDown={onTrackKey}
+          onPointerCancel={onTrackPointerCancel}
+          onPointerDown={onTrackPointerDown}
+          onPointerMove={onTrackPointerMove}
+          onPointerUp={onTrackPointerUp}
           onScroll={onScroll}
           ref={trackRef}
           style={{ "--sw": SLIDE_WIDTH[format] } as React.CSSProperties}
