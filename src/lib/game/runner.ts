@@ -56,11 +56,15 @@ export interface GameEvents {
 
 interface Bug {
   alive: boolean;
+  /** Walked into it: it can't be stomped (the knockback hop lands on it) or bump again. */
+  bumped: boolean;
   phase: number;
   x: number;
 }
 interface Fly {
   alive: boolean;
+  /** Walked into it: it can't be stomped (the knockback hop lands on it) or bump again. */
+  bumped: boolean;
   /** Height of its belly above the path, in canvas pixels, before it bobs. */
   lift: number;
   phase: number;
@@ -99,6 +103,14 @@ const BUMP_PENALTY = 50;
 export const MAX_LIVES = 3;
 /** How fast flying bugs close in on their own, on top of the walk. Ground bugs crawl at 40. */
 const FLY_SPEED = 70;
+/**
+ * From round 2 the walk speeds up steadily with time walked, like the dino game:
+ * 2.5% of the speed it ended the year at every second, so it doubles in 40
+ * seconds and hits the cap after two minutes.
+ */
+const SPEEDUP_PER_SECOND = 0.025;
+/** The endless walk never goes faster than this times its starting speed, fast-forward included. */
+const MAX_SPEEDUP = 4;
 /** Grace period after unpausing, so a bug right ahead can't land a hit before you react. */
 const UNPAUSE_GRACE = 0.6;
 
@@ -166,6 +178,8 @@ export class Runner {
   private light = false;
   /** Set once the walk carries on past December 31. */
   private endless = false;
+  /** Seconds walked in the endless walk, which sets how much faster it has got. */
+  private endlessTime = 0;
   /** Lives left in the endless walk. */
   private lives = MAX_LIVES;
   private outcome: FinishOutcome = "won";
@@ -275,6 +289,7 @@ export class Runner {
     this.bumps = 0;
     this.combo = 0;
     this.endless = false;
+    this.endlessTime = 0;
     this.setLives(MAX_LIVES, false);
     this.events.onScore?.(0, 0);
     this.setState("run");
@@ -360,6 +375,7 @@ export class Runner {
   reset() {
     this.setState("title");
     this.endless = false;
+    this.endlessTime = 0;
     this.setLives(MAX_LIVES, false);
     this.dist = 0;
     this.month = -1;
@@ -413,16 +429,21 @@ export class Runner {
     this.raf = requestAnimationFrame(this.frame);
   };
 
+  /** How many times faster than the end of the year the endless walk is going. */
+  private speedup() {
+    return this.endless
+      ? Math.min(MAX_SPEEDUP, 1 + this.endlessTime * SPEEDUP_PER_SECOND)
+      : 1;
+  }
+
   private speed() {
     const progress = clamp(this.dist / this.total, 0, 1);
     let v = lerp(330, 440, progress) * clamp(this.width / 1200, 0.65, 1);
-    if (this.endless) {
-      // every extra lap is a little quicker, up to a third faster
-      v *= 1 + Math.min(0.33, (this.dist / this.total - 1) * 0.12);
-    }
+    let boost = this.speedup();
     if (this.fast) {
-      v *= 2.3;
+      boost *= 2.3;
     }
+    v *= this.endless ? Math.min(MAX_SPEEDUP, boost) : boost;
     if (this.stumble > 0) {
       v *= 0.45;
     }
@@ -506,6 +527,9 @@ export class Runner {
 
   /** Walk forward through the year: month changes, the finish line, new bugs. */
   private advance(dt: number) {
+    if (this.endless) {
+      this.endlessTime += dt;
+    }
     this.dist += this.speed() * dt;
     const months = Math.floor(this.dist / this.monthLen);
     const month = this.endless ? months % 12 : Math.min(11, months);
@@ -551,6 +575,7 @@ export class Runner {
     const progress = clamp(this.nextSpawn / this.total, 0, 1);
     this.bugs.push({
       alive: true,
+      bumped: false,
       phase: Math.random() * 10,
       x: this.nextSpawn,
     });
@@ -558,11 +583,15 @@ export class Runner {
     if (progress > 0.4 && Math.random() < 0.25) {
       this.bugs.push({
         alive: true,
+        bumped: false,
         phase: Math.random() * 10,
         x: this.nextSpawn + 26 * this.px,
       });
     }
-    const gap = base * (1.25 + Math.random() * (1.5 - progress * 0.5));
+    // gaps stretch with the speed-up so a bug ahead is always the same time
+    // away, and a faster, longer jump can still land between two of them
+    const gap =
+      base * this.speedup() * (1.25 + Math.random() * (1.5 - progress * 0.5));
     // every lap of the endless walk sends a few more flying bugs, half of them
     // low enough to jump over and half high enough to walk under
     const lap = Math.floor(this.nextSpawn / this.total);
@@ -574,6 +603,7 @@ export class Runner {
       const high = Math.random() < 0.5;
       this.flies.push({
         alive: true,
+        bumped: false,
         lift: (high ? 15 + Math.random() * 5 : 3 + Math.random() * 2) * this.px,
         phase: Math.random() * 10,
         // between two ground bugs, so jumping one never means flying into it
@@ -627,7 +657,7 @@ export class Runner {
         this.bugs.splice(i, 1);
         continue;
       }
-      if (!bug.alive) {
+      if (!bug.alive || bug.bumped) {
         continue;
       }
       const overlaps =
@@ -638,8 +668,11 @@ export class Runner {
       if (this.vy < 0 && bottom > bugH * 0.35) {
         bug.alive = false;
         this.squash(bx + (BUG.w * px) / 2, bugH / 2, bugH, 25);
-      } else if (this.invulnerable <= 0 && this.bump()) {
-        return true;
+      } else if (this.invulnerable <= 0) {
+        bug.bumped = true;
+        if (this.bump()) {
+          return true;
+        }
       }
     }
     return false;
@@ -658,7 +691,7 @@ export class Runner {
         this.flies.splice(i, 1);
         continue;
       }
-      if (!fly.alive) {
+      if (!fly.alive || fly.bumped) {
         continue;
       }
       const flyBottom = this.flyLift(fly);
@@ -679,8 +712,11 @@ export class Runner {
           flyBottom + flyH,
           50
         );
-      } else if (this.invulnerable <= 0 && this.bump()) {
-        return true;
+      } else if (this.invulnerable <= 0) {
+        fly.bumped = true;
+        if (this.bump()) {
+          return true;
+        }
       }
     }
     return false;
