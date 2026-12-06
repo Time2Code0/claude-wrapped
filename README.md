@@ -12,6 +12,10 @@ Hours together · streaks · top projects · late-night sessions · your Claude 
 [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Privacy](https://img.shields.io/badge/data-stays%20on%20your%20machine-d97757)](#-privacy)
 
+<br />
+
+<img src="docs/homepage.png" alt="The Claude Wrapped landing page: a dot-matrix WRAPPED title over a night sky, the line &quot;Make your own Claude Wrapped.&quot;, Make yours and Walk through 2026 buttons, and Byte the pixel runner on a row of dotted trees." width="100%" />
+
 </div>
 
 ---
