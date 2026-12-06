@@ -160,10 +160,6 @@ src/
     └── studio/          # Poster image export
 ```
 
-## 🛠️ Built with
-
-[Next.js 16](https://nextjs.org) · [React 19](https://react.dev) · [Tailwind CSS 4](https://tailwindcss.com) · [Base UI](https://base-ui.com) · [Hugeicons](https://hugeicons.com) · [Zod](https://zod.dev) · [modern-screenshot](https://github.com/qq15725/modern-screenshot) · [Ultracite](https://www.ultracite.ai) / [Biome](https://biomejs.dev)
-
 ## 📄 License
 
 [MIT](LICENSE).
