@@ -2,6 +2,7 @@
   "name": "claude-wrapped",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Time2Code0/claude-wrapped.git"

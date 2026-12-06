@@ -164,10 +164,8 @@ src/
 
 [Next.js 16](https://nextjs.org) · [React 19](https://react.dev) · [Tailwind CSS 4](https://tailwindcss.com) · [Base UI](https://base-ui.com) · [Hugeicons](https://hugeicons.com) · [Zod](https://zod.dev) · [modern-screenshot](https://github.com/qq15725/modern-screenshot) · [Ultracite](https://www.ultracite.ai) / [Biome](https://biomejs.dev)
 
----
+## 📄 License
 
-<div align="center">
+[MIT](LICENSE).
 
-Not affiliated with Anthropic or Spotify. Made with ✦ and a lot of late-night sessions.
-
-</div>
+Fan-made. Not affiliated with or endorsed by Anthropic or Spotify. Claude, Claude Code and Clawd belong to Anthropic.
