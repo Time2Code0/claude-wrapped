@@ -18,6 +18,8 @@ import {
   clamp,
   cloud,
   crescent,
+  DATA_CENTER,
+  dataCenter,
   disc,
   groundLine,
   hash,
@@ -113,6 +115,11 @@ const SPEEDUP_PER_SECOND = 0.025;
 const MAX_SPEEDUP = 4;
 /** Grace period after unpausing, so a bug right ahead can't land a hit before you react. */
 const UNPAUSE_GRACE = 0.6;
+/** Byte strolls into the data center at this share of the speed the year ended at. */
+const STROLL = 0.7;
+/** Fireworks over the data center once Byte is inside, and the gap between them in seconds. */
+const FIREWORKS = 4;
+const FIREWORK_GAP = 0.3;
 
 /** The spark grown by one pixel on every side: drawn behind it so it reads on light skies. */
 const SPARK_OUTLINE = outline(SPARK.rows);
@@ -183,6 +190,11 @@ export class Runner {
   /** Lives left in the endless walk. */
   private lives = MAX_LIVES;
   private outcome: FinishOutcome = "won";
+  /** How far Byte has walked past the END mark towards the data center's door, in canvas pixels. */
+  private walked = 0;
+  /** When Byte made it into the data center (on the `time` clock), or null until then. */
+  private litAt: number | null = null;
+  private fireworks = 0;
 
   private bugs: Bug[] = [];
   private flies: Fly[] = [];
@@ -290,6 +302,7 @@ export class Runner {
     this.combo = 0;
     this.endless = false;
     this.endlessTime = 0;
+    this.leaveDataCenter();
     this.setLives(MAX_LIVES, false);
     this.events.onScore?.(0, 0);
     this.setState("run");
@@ -311,7 +324,10 @@ export class Runner {
     if (this.dist >= this.total && !this.endless) {
       this.endless = true;
       this.setLives(MAX_LIVES, true);
+      // step back out of the data center's door and walk on from there
+      this.dist += this.walked;
     }
+    this.walked = 0;
     this.vy = 0;
     this.lift = Math.max(0, this.lift);
     this.invulnerable = 1.2;
@@ -376,12 +392,20 @@ export class Runner {
     this.setState("title");
     this.endless = false;
     this.endlessTime = 0;
+    this.leaveDataCenter();
     this.setLives(MAX_LIVES, false);
     this.dist = 0;
     this.month = -1;
     this.bugs = [];
     this.flies = [];
     this.pickups = [];
+  }
+
+  /** Back to a data center Byte hasn't reached yet: lights off, nobody inside. */
+  private leaveDataCenter() {
+    this.walked = 0;
+    this.litAt = null;
+    this.fireworks = 0;
   }
 
   private setState(state: GameState) {
@@ -466,6 +490,9 @@ export class Runner {
     }
     this.updateJump(dt);
     if (this.state === "done") {
+      if (this.outcome === "won") {
+        this.walkIn(dt);
+      }
       if (this.outcome !== "over") {
         this.celebrate(dt);
       }
@@ -512,17 +539,73 @@ export class Runner {
     }
   }
 
-  /** Confetti for a couple of seconds after the year ends. */
+  /**
+   * Where the data center stands, just past the END mark with room to walk
+   * up to it: its dot step, its left edge and its door's left edge in world x.
+   */
+  private dataCenter() {
+    const step = this.dotStep * 0.55;
+    const width = DATA_CENTER.cols * step;
+    const gap = Math.max(
+      BYTE_W * this.px * 1.5,
+      Math.min(this.width * 0.2, this.width - this.charX - width - 16, 360)
+    );
+    const x = this.total + gap;
+    return {
+      door: x + DATA_CENTER.door.from * step,
+      height: DATA_CENTER.rows * step,
+      step,
+      width,
+      x,
+    };
+  }
+
+  /** The year is done: once the hop lands, Byte strolls into the data center and the lights come on. */
+  private walkIn(dt: number) {
+    if (this.litAt !== null || this.lift > 0 || this.vy > 0) {
+      return;
+    }
+    const target = this.dataCenter().door - this.dist;
+    this.walked = Math.min(target, this.walked + this.speed() * STROLL * dt);
+    if (this.walked >= target) {
+      this.litAt = this.time;
+      audio.sfx("reveal");
+    }
+  }
+
+  /** Confetti off the finish-line hop, then fireworks over the data center once Byte is in. */
   private celebrate(dt: number) {
-    if (this.stateTime < 2.2 && Math.random() < dt * 24) {
+    const confetti = this.outcome === "won" ? 0.6 : 2.2;
+    if (this.stateTime < confetti && Math.random() < dt * 24) {
       this.burst(
-        this.charX + (BYTE_W * this.px) / 2,
+        this.charX + this.walked + (BYTE_W * this.px) / 2,
         this.groundY - BYTE_H * this.px,
         3,
         [PALETTE.clay, PALETTE.accent, PALETTE.paper],
         420
       );
     }
+    if (
+      this.litAt === null ||
+      this.fireworks >= FIREWORKS ||
+      this.time - this.litAt < 0.2 + this.fireworks * FIREWORK_GAP
+    ) {
+      return;
+    }
+    this.fireworks++;
+    if (this.still) {
+      return;
+    }
+    const { x, width, height } = this.dataCenter();
+    const left = x - this.dist + this.charX;
+    this.burst(
+      left + width * (0.15 + Math.random() * 0.7),
+      this.groundY - height - (40 + Math.random() * 70) * this.scale,
+      18,
+      [PALETTE.clay, PALETTE.accent, PALETTE.paper],
+      300
+    );
+    audio.sfx("firework");
   }
 
   /** Walk forward through the year: month changes, the finish line, new bugs. */
@@ -918,6 +1001,7 @@ export class Runner {
       wavelength: 70,
       width: W,
     });
+    this.drawDataCenter(pal);
     groundLine(ctx, {
       color: rgb(pal.ground),
       offset: wx,
@@ -1003,6 +1087,30 @@ export class Runner {
       const y = Math.round(((0.1 + hash(i + 90) * 0.32) * groundY) / s) * s;
       cloud(ctx, x, y, s * 0.55 * scale, s * 0.17 * scale, color);
     }
+  }
+
+  private drawDataCenter(pal: Palette) {
+    const { x, step, width } = this.dataCenter();
+    const left = x - this.dist + this.charX;
+    if (left > this.width || left + width < 0) {
+      return;
+    }
+    const { ctx } = this;
+    dataCenter(ctx, {
+      base: this.groundY - this.dotStep * 0.3,
+      colors: {
+        beacon: PALETTE.clay,
+        glow: PALETTE.clayDeep,
+        light: PALETTE.clay,
+      },
+      pal,
+      power:
+        this.litAt === null ? 0 : clamp((this.time - this.litAt) / 0.8, 0, 1),
+      step,
+      still: this.still,
+      time: this.time,
+      x: left,
+    });
   }
 
   private drawMonthMarks(pal: Palette) {
@@ -1102,8 +1210,8 @@ export class Runner {
     }
   }
 
-  private drawPlayer() {
-    const { ctx, px, groundY } = this;
+  /** Byte's frame and face for this moment of the walk. */
+  private pose(walking: boolean) {
     let frame = BYTE.idle;
     let mood: EyeMood = "open";
     if (this.state === "title") {
@@ -1111,7 +1219,7 @@ export class Runner {
       mood = t > 3.85 ? "blink" : "open";
     } else if (this.lift > 0.5) {
       frame = BYTE.air;
-    } else if (this.state === "run") {
+    } else if (walking) {
       const cycle = Math.floor(this.time * (this.fast ? 18 : 10)) % 2;
       frame = cycle ? BYTE.walkA : BYTE.walkB;
     }
@@ -1123,6 +1231,19 @@ export class Runner {
     } else if (this.state === "done") {
       mood = "happy";
     }
+    return { frame, mood };
+  }
+
+  private drawPlayer() {
+    const { ctx, px, groundY } = this;
+    // walking into the data center at the end of the year
+    const entering = this.state === "done" && this.outcome === "won";
+    if (entering && this.litAt !== null) {
+      return;
+    }
+    const { frame, mood } = this.pose(
+      this.state === "run" || (entering && this.walked > 0)
+    );
     if (this.invulnerable > 0 && Math.floor(this.time * 16) % 2 === 0) {
       return;
     }
@@ -1133,10 +1254,21 @@ export class Runner {
       Math.round(px * 0.5) -
       Math.round(this.lift) -
       lift * px;
-    drawByte(ctx, frame, this.charX, y, px, {
-      look: this.state === "run" ? 1 : 0,
+    if (entering) {
+      // the doorway swallows Byte as it walks through
+      const door = this.dataCenter().door - this.dist + this.charX;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, door, this.height);
+      ctx.clip();
+    }
+    drawByte(ctx, frame, this.charX + this.walked, y, px, {
+      look: this.state === "run" || this.walked > 0 ? 1 : 0,
       mood,
     });
+    if (entering) {
+      ctx.restore();
+    }
   }
 
   private drawParticles() {

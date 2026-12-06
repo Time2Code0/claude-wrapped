@@ -41,7 +41,8 @@ const FACT_MS = 4400;
 const FINISH_DELAY: Record<FinishOutcome, number> = {
   over: 1600,
   skip: 0,
-  won: 2400,
+  // the finish-line hop, the walk into the data center, and its fireworks
+  won: 3000,
 };
 
 const TYPING_TAGS = /^(INPUT|TEXTAREA|SELECT)$/;

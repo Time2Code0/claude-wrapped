@@ -10,6 +10,7 @@ export type SfxName =
   | "bump"
   | "month"
   | "win"
+  | "firework"
   | "tap"
   | "reveal"
   | "copy";
@@ -361,6 +362,23 @@ class AudioEngine {
         });
         break;
       }
+      case "firework":
+        this.tone(bus, {
+          at: t,
+          dur: 0.16,
+          freq: 1400,
+          to: 380,
+          vol: 0.05,
+          wave: "triangle",
+        });
+        this.hiss(bus, {
+          at: t + 0.14,
+          dur: 0.32,
+          filter: "lowpass",
+          freq: 2400,
+          vol: 0.12,
+        });
+        break;
       case "tap":
         this.tone(bus, {
           at: t,

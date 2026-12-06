@@ -4,6 +4,8 @@
  * summer day and back to a December night.
  */
 
+import { GLYPH_H, textPixels, textWidth } from "@/lib/pixel/font";
+
 const TAU = Math.PI * 2;
 
 export function hash(n: number) {
@@ -523,4 +525,260 @@ export function snowfall(
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+}
+
+/* ---------- the data center at the end of the year ---------- */
+
+/**
+ * The Anthropic data center the year ends at, as a dot grid.
+ * "#" wall, "=" trim, "u" a rooftop cooling unit, "f" its fan, "|" the mast,
+ * "b" its beacon, "S" the sign board, "k" a window onto the server racks,
+ * "l" a status light in it, "D" the open door.
+ */
+const DATA_CENTER_ROWS = [
+  "..................................b.....",
+  "..................................|.....",
+  "....uuuuuuu......uuuuuuu..........|.....",
+  "....uffuffu......uffuffu..........|.....",
+  "========================================",
+  "########################################",
+  "###SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS###",
+  "###SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS###",
+  "###SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS###",
+  "###SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS###",
+  "########################################",
+  "##===========###########################",
+  "##=DDDDDDDDD=###kkkkk##kkkkk##kkkkk#####",
+  "##=DDDDDDDDD=###klllk##klllk##klllk#####",
+  "##=DDDDDDDDD=###klllk##klllk##klllk#####",
+  "##=DDDDDDDDD=###klllk##klllk##klllk#####",
+  "##=DDDDDDDDD=###klllk##klllk##klllk#####",
+  "##=DDDDDDDDD=###klllk##klllk##klllk#####",
+  "##=DDDDDDDDD=###kkkkk##kkkkk##kkkkk#####",
+  "##=DDDDDDDDD=###########################",
+  "##=DDDDDDDDD=###########################",
+  "===DDDDDDDDD============================",
+];
+
+const SIGN = "ANTHROPIC";
+const SNOW: Rgb = [239, 234, 226];
+
+/** The data center's size in cells, and its door: columns `from` up to (not including) `to`, open from row `top` down. */
+export const DATA_CENTER = {
+  cols: DATA_CENTER_ROWS[0].length,
+  door: { from: 3, to: 12, top: 12 },
+  rows: DATA_CENTER_ROWS.length,
+};
+
+function cellsOf(kinds: string) {
+  const out: [number, number, string][] = [];
+  DATA_CENTER_ROWS.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (kinds.includes(row[x])) {
+        out.push([x, y, row[x]]);
+      }
+    }
+  });
+  return out;
+}
+
+const DC_SOLID = cellsOf("#=ufSkl|bD");
+const DC_DOTS = cellsOf("#=uf|");
+const DC_LIGHTS = cellsOf("l");
+/** The top cell of every column of roof, where snow settles. */
+const DC_ROOF = Array.from({ length: DATA_CENTER.cols }, (_, x) =>
+  DATA_CENTER_ROWS.findIndex((row) => "#=u".includes(row[x]))
+).flatMap((y, x) => (y < 0 ? [] : [[x, y] as const]));
+
+type CellCenter = (cx: number, cy: number) => readonly [number, number];
+
+/** The racks' status lights blink on and off, busier once the power is up. */
+function statusLights(
+  ctx: CanvasRenderingContext2D,
+  {
+    at,
+    dark,
+    light,
+    power,
+    r,
+    still,
+    time,
+  }: {
+    at: CellCenter;
+    dark: Rgb;
+    light: string;
+    power: number;
+    r: number;
+    still: boolean;
+    time: number;
+  }
+) {
+  const rate = still ? 0 : 1.5 + power * 4;
+  const duty = 0.4 + power * 0.45;
+  const lit: (typeof DC_LIGHTS)[number][] = [];
+  ctx.fillStyle = rgb(dark);
+  ctx.beginPath();
+  DC_LIGHTS.forEach((cell, i) => {
+    const tick = Math.floor(time * rate + hash(i + 400) * 10);
+    if (hash(i * 7.3 + tick * 1.7) < duty) {
+      lit.push(cell);
+    } else {
+      const [dx, dy] = at(cell[0], cell[1]);
+      dot(ctx, dx, dy, r);
+    }
+  });
+  ctx.fill();
+  ctx.fillStyle = light;
+  ctx.beginPath();
+  for (const [cx, cy] of lit) {
+    const [dx, dy] = at(cx, cy);
+    dot(ctx, dx, dy, r);
+  }
+  ctx.fill();
+}
+
+const BOARD_LEFT = DATA_CENTER_ROWS[6].indexOf("S");
+const BOARD_TOP = DATA_CENTER_ROWS.findIndex((row) => row.includes("S"));
+const BOARD_W = DATA_CENTER_ROWS[6].lastIndexOf("S") - BOARD_LEFT + 1;
+const BOARD_H = DATA_CENTER_ROWS.filter((row) => row.includes("S")).length;
+
+/** The sign on the board, in finer dots: the first `lit` letters are on. `x`, `y` = the building's top-left. */
+function sign(
+  ctx: CanvasRenderingContext2D,
+  {
+    lit,
+    off,
+    on,
+    step,
+    x,
+    y,
+  }: {
+    lit: number;
+    off: string;
+    on: string;
+    step: number;
+    x: number;
+    y: number;
+  }
+) {
+  const fs = step * 0.5;
+  const tx =
+    x + BOARD_LEFT * step + (BOARD_W * step - textWidth(SIGN) * fs) / 2;
+  const ty = y + BOARD_TOP * step + (BOARD_H * step - GLYPH_H * fs) / 2;
+  for (const lights of [false, true]) {
+    ctx.fillStyle = lights ? on : off;
+    ctx.beginPath();
+    for (const [fx, fy, index] of textPixels(SIGN)) {
+      if (index < lit === lights) {
+        dot(ctx, tx + (fx + 0.5) * fs, ty + (fy + 0.5) * fs, fs * 0.38);
+      }
+    }
+    ctx.fill();
+  }
+}
+
+/**
+ * The data center, standing on `base` with its left edge at `x`.
+ * `power` runs 0 → 1 once Byte is inside: the sign lights up letter by letter,
+ * the racks get busy and the doorway glows.
+ */
+export function dataCenter(
+  ctx: CanvasRenderingContext2D,
+  {
+    x,
+    base,
+    step,
+    pal,
+    power,
+    time,
+    still,
+    colors,
+  }: {
+    x: number;
+    base: number;
+    step: number;
+    pal: Palette;
+    power: number;
+    time: number;
+    still: boolean;
+    colors: { light: string; glow: string; beacon: string };
+  }
+) {
+  const top = base - DATA_CENTER.rows * step;
+  const r = step * 0.36;
+  const at: CellCenter = (cx, cy) =>
+    [x + (cx + 0.5) * step, top + (cy + 0.5) * step] as const;
+  const wall = pal.ground;
+  const trim = mixRgb(pal.ground, SNOW, 0.18);
+  const dark = mixRgb(pal.near, pal.sky, 0.5);
+  const board = mixRgb(pal.sky, [0, 0, 0], 0.35);
+  const doorway = mixRgb(board, hexToRgb(colors.glow), power * 0.42);
+
+  // backing, so the hills and trees behind don't show between the dots
+  for (const [cx, cy, kind] of DC_SOLID) {
+    if ("Skl".includes(kind)) {
+      ctx.fillStyle = rgb(board);
+    } else if (kind === "D") {
+      ctx.fillStyle = rgb(doorway);
+    } else {
+      ctx.fillStyle = rgb(pal.sky);
+    }
+    ctx.fillRect(
+      Math.floor(x + cx * step),
+      Math.floor(top + cy * step),
+      Math.ceil(step) + 1,
+      Math.ceil(step) + 1
+    );
+  }
+
+  const paint = (color: Rgb | string, kinds: string) => {
+    ctx.fillStyle = typeof color === "string" ? color : rgb(color);
+    ctx.beginPath();
+    for (const [cx, cy, kind] of DC_DOTS) {
+      if (kinds.includes(kind)) {
+        const [dx, dy] = at(cx, cy);
+        dot(ctx, dx, dy, r);
+      }
+    }
+    ctx.fill();
+  };
+  paint(wall, "#u");
+  paint(trim, "=|");
+  paint(dark, "f");
+
+  statusLights(ctx, {
+    at,
+    dark: mixRgb(board, wall, 0.3),
+    light: colors.light,
+    power,
+    r,
+    still,
+    time,
+  });
+
+  // the beacon on the mast
+  const [bx, by] = at(DATA_CENTER_ROWS[0].indexOf("b"), 0);
+  ctx.fillStyle = still || time % 1.4 < 0.7 ? colors.beacon : rgb(dark);
+  ctx.beginPath();
+  dot(ctx, bx, by, r * 1.2);
+  ctx.fill();
+
+  if (pal.snow > 0.4) {
+    ctx.fillStyle = rgb(SNOW, pal.snow * 0.8);
+    ctx.beginPath();
+    for (const [cx, cy] of DC_ROOF) {
+      const [dx, dy] = at(cx, cy);
+      dot(ctx, dx, dy, r);
+    }
+    ctx.fill();
+  }
+
+  sign(ctx, {
+    lit: power * SIGN.length,
+    off: rgb(mixRgb(board, wall, 0.45)),
+    on: colors.light,
+    step,
+    x,
+    y: top,
+  });
 }
