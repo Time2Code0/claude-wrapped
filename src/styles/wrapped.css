@@ -243,6 +243,201 @@
   }
 }
 
+/* ---------- session limits: Byte runs into a brick wall ---------- */
+
+.wall-run {
+  animation: wall-run 1.5s linear var(--d) both;
+  animation-play-state: var(--play, running);
+}
+/* the walking frames until the moment of impact, then the dazed Byte */
+.wall-before {
+  animation: swap-out 1.5s linear var(--d) both;
+  animation-play-state: var(--play, running);
+}
+.wall-after {
+  animation: swap-in 1.5s linear var(--d) both;
+  animation-play-state: var(--play, running);
+}
+.wall-wobble {
+  transform-origin: 50% 100%;
+  animation: wobble 1.4s ease-in-out calc(var(--d) + 1.5s) infinite;
+  animation-play-state: var(--play, running);
+}
+.wall-shake {
+  animation: wall-shake 0.45s var(--ease-out-expo) var(--d) both;
+  animation-play-state: var(--play, running);
+}
+.wall-impact {
+  opacity: 0;
+  animation: impact 0.5s var(--ease-out-expo) var(--d) both;
+  animation-play-state: var(--play, running);
+}
+/* pops into the wall with the rest, then shakes loose on impact */
+.brick-loose {
+  animation:
+    pop 0.5s var(--ease-spring) var(--d) both,
+    brick-fall 0.9s linear var(--fall) forwards;
+  animation-play-state: var(--play, running);
+}
+/* two out-of-step sways, one across and one up and down, trace an orbit */
+.daze-x {
+  animation: daze-x 0.6s ease-in-out var(--phase) infinite alternate;
+  animation-play-state: var(--play, running);
+}
+.daze-y {
+  animation: daze-y 0.6s ease-in-out calc(var(--phase) - 0.3s) infinite
+    alternate;
+  animation-play-state: var(--play, running);
+}
+
+@keyframes wall-run {
+  0% {
+    transform: translateX(-28cqw);
+  }
+  53.33% {
+    transform: translateX(35cqw);
+    animation-timing-function: var(--ease-out-expo);
+  }
+  70% {
+    transform: translate(27cqw, -9cqw) rotate(-14deg);
+    animation-timing-function: ease-in;
+  }
+  84% {
+    transform: translate(21cqw, 0) rotate(-8deg);
+    animation-timing-function: ease-out;
+  }
+  92% {
+    transform: translate(20cqw, -1.8cqw) rotate(-4deg);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translate(20cqw, 0);
+  }
+}
+@keyframes swap-out {
+  0%,
+  53.3% {
+    opacity: 1;
+  }
+  53.33%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes swap-in {
+  0%,
+  53.3% {
+    opacity: 0;
+  }
+  53.33%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes wobble {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+@keyframes wall-shake {
+  0% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(1.4cqw);
+  }
+  45% {
+    transform: translateX(-0.9cqw);
+  }
+  70% {
+    transform: translateX(0.4cqw);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes impact {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+@keyframes brick-fall {
+  0% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  65% {
+    transform: translate(-4cqw, 36cqw) rotate(-160deg);
+    animation-timing-function: ease-out;
+  }
+  82% {
+    transform: translate(-5.5cqw, 34.2cqw) rotate(-174deg);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translate(-6cqw, 36cqw) rotate(-180deg);
+  }
+}
+@keyframes daze-x {
+  from {
+    transform: translateX(-7cqw);
+  }
+  to {
+    transform: translateX(7cqw);
+  }
+}
+@keyframes daze-y {
+  from {
+    transform: translateY(-1.8cqw);
+  }
+  to {
+    transform: translateY(1.8cqw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Byte is already sitting dazed by the wall */
+  .wall-run {
+    transform: translateX(20cqw);
+    animation: fade 0.4s ease-out var(--d) both;
+  }
+  /* hidden, not removed: the walking frames give the runner its height */
+  .wall-before {
+    visibility: hidden;
+  }
+  .wall-after {
+    animation: none;
+  }
+  .wall-wobble,
+  .wall-shake,
+  .daze-y {
+    animation: none;
+  }
+  .wall-impact {
+    display: none;
+  }
+  .brick-loose {
+    transform: translate(-6cqw, 36cqw);
+    animation: fade 0.4s ease-out var(--d) both;
+  }
+  .daze-x {
+    transform: translateX(var(--sx));
+    animation: none;
+  }
+}
+
 /* ---------- buttons ---------- */
 
 .btn-pixel,

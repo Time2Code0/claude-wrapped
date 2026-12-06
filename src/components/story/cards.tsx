@@ -2,12 +2,15 @@
 
 import type { Wrapped } from "@/lib/wrapped/schema";
 
+import { useEffect, useRef, useState } from "react";
+
+import { usePrefersReducedMotion } from "@number-flow/react";
 import { cn } from "cn";
 
 import { DotText } from "@/components/pixel/dot-text";
-import { Byte, PixelGrid } from "@/components/pixel/sprite";
+import { Byte, PixelGrid, WalkingByte } from "@/components/pixel/sprite";
 import { ExportStudio } from "@/components/studio/export-studio";
-import { CUP, HEART, PALETTE, PERSON } from "@/lib/pixel/sprites";
+import { CUP, HEART, PALETTE, PERSON, SPARK } from "@/lib/pixel/sprites";
 import {
   clockLabel,
   compact,
@@ -96,6 +99,173 @@ function Opener({ data }: { data: Wrapped }) {
         <span className="h-px w-[10cqw] bg-current" />
         Tap to begin · hold to pause
       </div>
+    </>
+  );
+}
+
+/* ---------- first prompt ---------- */
+
+const TYPE_START = 1700;
+
+/** ms per typed character: short prompts type at a human pace, long ones speed up to fit the card. */
+function typeStep(text: string) {
+  return Math.round(Math.min(55, Math.max(14, 2600 / [...text].length)));
+}
+
+/** When the last character of the first prompt lands. */
+function typedAt(text: string) {
+  return TYPE_START + [...text].length * typeStep(text);
+}
+
+/**
+ * How many characters of a prompt are typed so far. The clock stops while the
+ * story is paused, and reduced motion shows the whole prompt at once.
+ */
+function useTyped(length: number, step: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const still = usePrefersReducedMotion();
+  const [typed, setTyped] = useState(0);
+  useEffect(() => {
+    if (still) {
+      return;
+    }
+    let elapsed = 0;
+    let last = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      if (!ref.current?.closest("[data-paused]")) {
+        elapsed += now - last;
+      }
+      last = now;
+      const count = Math.min(
+        length,
+        Math.max(0, Math.floor((elapsed - TYPE_START) / step) + 1)
+      );
+      setTyped(count);
+      if (count < length) {
+        frame = requestAnimationFrame(tick);
+      }
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [length, step, still]);
+  return [ref, still ? length : typed] as const;
+}
+
+/** The terminal is a dark pane on a light card, so it brings its own theme. */
+const TERMINAL = {
+  "--bg": "var(--color-coal)",
+  "--muted": "rgba(245,241,234,.6)",
+  "--rule": "rgba(245,241,234,.16)",
+} as React.CSSProperties;
+
+function FirstPrompt({
+  data,
+  first,
+}: {
+  data: Wrapped;
+  first: NonNullable<Wrapped["firstPrompt"]>;
+}) {
+  const chars = [...first.text];
+  const step = typeStep(first.text);
+  const done = typedAt(first.text);
+  const clock = minuteOfDay(first.at);
+  let size = 3.5;
+  if (chars.length <= 60) {
+    size = 5.2;
+  } else if (chars.length <= 140) {
+    size = 4.2;
+  }
+  const after = data.totals.prompts - 1;
+  const [ref, typed] = useTyped(chars.length, step);
+  const typing = typed > 0 && typed < chars.length;
+  return (
+    <>
+      <Label className="r text-clay-ink">Where it all began</Label>
+      <h2 className="mt-[3cqw] font-serif text-[11cqw] leading-[0.98] tracking-[-0.035em]">
+        <Letters delay={250} step={35} text="Your first prompt" />
+        <br />
+        <span className="text-clay-ink italic">
+          <Letters delay={900} step={45} text={`of ${data.year}.`} />
+        </span>
+      </h2>
+      <p
+        className="r mt-[3cqw] text-(--muted) text-[4.1cqw] leading-[1.45]"
+        style={d(1200)}
+      >
+        {dayLabel(first.at)}
+        {clock === null ? "" : `, ${clockLabel(clock)}`}.{" "}
+        {after > 0 ? (
+          <>
+            <b className="font-medium font-mono text-ink">{int(after)}</b> more
+            followed.
+          </>
+        ) : (
+          "Short and sweet."
+        )}
+      </p>
+      <div className="flex flex-1 flex-col justify-center py-[5cqw]">
+        <figure
+          className="r overflow-hidden rounded-[2.6cqw] bg-coal text-paper"
+          style={{ ...TERMINAL, ...d(1400) }}
+        >
+          <figcaption className="flex items-center justify-between gap-[3cqw] border-(--rule) border-b px-[4cqw] py-[2.4cqw] font-mono text-(--muted) text-[2.6cqw]">
+            <span className="flex shrink-0 items-center gap-[1.4cqw] text-paper">
+              <span aria-hidden="true" className="text-clay">
+                ✻
+              </span>
+              Claude Code
+            </span>
+            {first.project ? (
+              <span className="truncate">~/{projectName(first.project)}</span>
+            ) : null}
+          </figcaption>
+          <div className="px-[4cqw] pt-[4cqw] pb-[4.4cqw]">
+            <div
+              className="flex gap-[2cqw] rounded-[1.6cqw] border border-(--rule) px-[3cqw] py-[2.4cqw] font-mono leading-[1.5]"
+              style={{ fontSize: `${size}cqw` }}
+            >
+              <span aria-hidden="true" className="shrink-0 text-clay">
+                &gt;
+              </span>
+              {/* the full prompt, unseen, holds the box at its final size while the typed copy fills it */}
+              <div className="grid min-w-0 [overflow-wrap:anywhere]" ref={ref}>
+                <span className="sr-only">{first.text}</span>
+                <span
+                  aria-hidden="true"
+                  className="invisible col-start-1 row-start-1"
+                >
+                  {first.text}
+                </span>
+                <span aria-hidden="true" className="col-start-1 row-start-1">
+                  {chars.slice(0, typed).join("")}
+                  <i
+                    className={cn(
+                      "ml-[0.08em] inline-block h-[1.05em] w-[0.55em] translate-y-[0.18em] bg-clay",
+                      !typing && "caret loop"
+                    )}
+                  />
+                </span>
+              </div>
+            </div>
+            <div
+              className="f mt-[3cqw] flex items-center gap-[2cqw] font-mono text-[3.2cqw] text-clay"
+              style={d(done + 350)}
+            >
+              <span className="loop block w-[3.4cqw] motion-safe:animate-[spin-slow_2.4s_linear_infinite]">
+                <SparkFlower spin={false} />
+              </span>
+              Thinking…
+            </div>
+          </div>
+        </figure>
+      </div>
+      <p
+        className="f mt-[3cqw] font-mono text-(--muted) text-[2.7cqw] uppercase tracking-[0.1em]"
+        style={d(done + 700)}
+      >
+        Prompt 1 of {int(data.totals.prompts)}
+      </p>
     </>
   );
 }
@@ -1048,6 +1218,170 @@ function Marathon({ data }: { data: Wrapped }) {
   );
 }
 
+/* ---------- session limits ---------- */
+
+const WALL_COURSES = 10;
+const BRICK_COLORS = [PALETTE.clay, PALETTE.clayDeep, "#C66A4B"];
+/** Byte sets off for the wall, hits it 800ms later, and the whole act takes 1.5s. */
+const WALL_RUN = 1900;
+const WALL_HIT = WALL_RUN + 800;
+const DAZE_STARS = [
+  { phase: 0, x: "-6cqw" },
+  { phase: -400, x: "6cqw" },
+  { phase: -800, x: "0cqw" },
+];
+
+/** A running-bond brick wall: every other course starts and ends on a half brick. */
+function BrickWall() {
+  const courses = Array.from({ length: WALL_COURSES }, (_, c) => {
+    const fromBottom = WALL_COURSES - 1 - c;
+    const widths = fromBottom % 2 ? [1, 2, 2, 1] : [2, 2, 2];
+    return { fromBottom, widths };
+  });
+  return (
+    <div className="flex flex-col gap-[0.6cqw]">
+      {courses.map(({ fromBottom, widths }) => (
+        <div className="flex h-[3.4cqw] gap-[0.6cqw]" key={fromBottom}>
+          {widths.map((grow, j) => {
+            const i = fromBottom * 4 + j;
+            // the top course's first half brick is the one that comes loose
+            const loose = fromBottom === WALL_COURSES - 1 && j === 0;
+            return (
+              <i
+                className={cn(
+                  "block rounded-[0.3cqw]",
+                  loose ? "brick-loose" : "p"
+                )}
+                // biome-ignore lint/suspicious/noArrayIndexKey: bricks are a fixed, never-reordered layout.
+                key={j}
+                style={
+                  {
+                    ...d(700 + i * 24),
+                    "--fall": `${WALL_HIT + 60}ms`,
+                    backgroundColor:
+                      BRICK_COLORS[
+                        Math.floor(rnd(i + 41) * BRICK_COLORS.length)
+                      ],
+                    flexGrow: grow,
+                  } as React.CSSProperties
+                }
+              />
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SessionLimits({ data }: { data: Wrapped }) {
+  const { limits } = data;
+  if (!limits) {
+    return null;
+  }
+  const months = limits.months ?? [];
+  const worst = months.indexOf(Math.max(...months));
+  const footer = [
+    limits.weekly > 0 ? plural(limits.weekly, "weekly limit") : null,
+    worst >= 0 && months[worst] >= 2
+      ? `most in ${monthShort(worst)} (${months[worst]})`
+      : null,
+  ].filter(Boolean);
+  return (
+    <>
+      <Label className="r">Session limits</Label>
+      <div className="mt-[3cqw] flex items-end gap-[3cqw]">
+        <div
+          className="s font-serif text-[30cqw] leading-[0.85] tracking-[-0.05em]"
+          style={d(300)}
+        >
+          {int(limits.hits)}
+        </div>
+        <div className="pb-[1.5cqw] font-serif text-[7.2cqw] leading-[1.02]">
+          <Letters
+            delay={800}
+            text={limits.hits === 1 ? "time you" : "times you"}
+          />
+          <br />
+          <Letters delay={1100} text="hit the wall" />
+        </div>
+      </div>
+      <p
+        className="r mt-[4cqw] text-(--muted) text-[4.1cqw] leading-[1.45]"
+        style={d(1500)}
+      >
+        Some days you wanted more Claude than your plan had to give.
+        {limits.waitHours > 0 ? (
+          <>
+            {" "}
+            You spent{" "}
+            <b className="font-medium font-mono text-paper">
+              {hours(limits.waitHours)}h
+            </b>{" "}
+            waiting for resets.
+          </>
+        ) : null}
+      </p>
+      <div className="flex-1" />
+      <div aria-hidden="true" className="relative h-[46cqw]">
+        <div className="absolute inset-x-0 bottom-0 h-[0.8cqw] bg-[radial-gradient(circle,var(--rule)_40%,transparent_45%)] bg-size-[2.2cqw_0.8cqw]" />
+        <div
+          className="wall-shake absolute right-0 bottom-[1cqw] w-[30cqw]"
+          style={d(WALL_HIT)}
+        >
+          <BrickWall />
+        </div>
+        <PixelGrid
+          className="wall-impact absolute bottom-[6cqw] left-[50cqw] w-[11cqw]"
+          colors={{ "#": PALETTE.paper }}
+          rows={SPARK.rows}
+          style={d(WALL_HIT)}
+        />
+        <div
+          className="wall-run absolute bottom-[1cqw] left-0 w-[21cqw]"
+          style={d(WALL_RUN)}
+        >
+          <WalkingByte className="wall-before aspect-[4/3] w-full" />
+          <div className="wall-after absolute inset-0">
+            <Byte className="wall-wobble w-full" mood="hurt" />
+          </div>
+        </div>
+        <div
+          className="f absolute bottom-[22cqw] left-[30.5cqw]"
+          style={d(WALL_RUN + 1500)}
+        >
+          {DAZE_STARS.map((star) => (
+            <div
+              className="daze-x absolute top-0 left-0"
+              key={star.phase}
+              style={
+                {
+                  "--phase": `${star.phase}ms`,
+                  "--sx": star.x,
+                } as React.CSSProperties
+              }
+            >
+              <PixelGrid
+                className="daze-y -mt-[1.6cqw] -ml-[1.6cqw] w-[3.2cqw]"
+                colors={{ "#": PALETTE.accent }}
+                rows={SPARK.rows}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+      {footer.length ? (
+        <p
+          className="f mt-[3cqw] font-mono text-(--muted) text-[2.8cqw] uppercase tracking-[0.1em]"
+          style={d(WALL_RUN + 1800)}
+        >
+          {footer.join(" · ")}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /* ---------- 8. projects ---------- */
 
 function Projects({ data }: { data: Wrapped }) {
@@ -1567,6 +1901,39 @@ function hasManners(data: Wrapped) {
   return m !== null && (m.please + m.thanks >= 3 || m.interrupts >= 3);
 }
 
+/** The first prompt, typed out again; it stays up until the typing has settled. */
+function firstPromptCard(data: Wrapped): CardDef[] {
+  const first = data.firstPrompt;
+  if (!first) {
+    return [];
+  }
+  const done = typedAt(first.text);
+  return [
+    {
+      cues: [[done + 350, "reveal"]],
+      duration: Math.max(8000, done + 3600),
+      id: "first-prompt",
+      render: () => <FirstPrompt data={data} first={first} />,
+      theme: "paper",
+    },
+  ];
+}
+
+function limitsCard(data: Wrapped): CardDef[] {
+  if (!data.limits?.hits) {
+    return [];
+  }
+  return [
+    {
+      cues: [[WALL_HIT, "stomp"]],
+      duration: 9000,
+      id: "limits",
+      render: () => <SessionLimits data={data} />,
+      theme: "coal",
+    },
+  ];
+}
+
 export function buildCards(data: Wrapped): CardDef[] {
   const cards: CardDef[] = [];
   const t = data.totals;
@@ -1576,6 +1943,7 @@ export function buildCards(data: Wrapped): CardDef[] {
     render: () => <Opener data={data} />,
     theme: "ink",
   });
+  cards.push(...firstPromptCard(data));
   if (t.hoursTogether > 0) {
     cards.push({
       cues: [[3600, "stomp"]],
@@ -1637,6 +2005,7 @@ export function buildCards(data: Wrapped): CardDef[] {
       theme: "ink",
     });
   }
+  cards.push(...limitsCard(data));
   if (data.projects.length) {
     cards.push({
       duration: 8500,
